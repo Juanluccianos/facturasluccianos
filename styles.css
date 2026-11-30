@@ -881,3 +881,4 @@ input[type="date"]::-webkit-datetime-edit-fields-wrapper { padding: 0; }
 .txt-ok { color: var(--pos); font-weight: 600; }
 @media (max-width: 860px) { .soc-btn { max-width: 150px; padding-right: 8px; } .soc-pan { position: fixed; left: 12px; right: 12px; top: calc(var(--top-h) + env(safe-area-inset-top, 0px) + 6px); width: auto; } }
 .txt-warn { color: var(--warn); font-weight: 600; }
+.top .estado-sis i { background: var(--accent); }

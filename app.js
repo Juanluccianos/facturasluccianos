@@ -1912,8 +1912,8 @@ function modalImportar(tipo, alTerminar) {
 // ---------------------------------------------------------------------------
 async function vistaAdmin(el) {
   el.innerHTML = `<div class="encabezado"><div><h1>Administración</h1><p>Conexiones, plan de cuentas, configuración y auditoría.</p></div></div>
-    <div class="panel"><div class="tabs" id="atabs">${['Salud', 'Cuentas', 'Configuración', 'Auditoría'].map((t, i) => `<button class="${i ? '' : 'activo'}" data-t="${i}">${t}</button>`).join('')}</div><div id="acont" class="panel-pad"></div></div>`;
-  const tabs = [adminSalud, adminCuentas, adminConfig, adminAuditoria];
+    <div class="panel"><div class="tabs" id="atabs">${['Salud', 'Cuentas', 'Configuración', 'Gasto en IA', 'Auditoría'].map((t, i) => `<button class="${i ? '' : 'activo'}" data-t="${i}">${t}</button>`).join('')}</div><div id="acont" class="panel-pad"></div></div>`;
+  const tabs = [adminSalud, adminCuentas, adminConfig, adminGastoIA, adminAuditoria];
   const ir = async (i) => {
     $$('#atabs button').forEach(b => b.classList.toggle('activo', b.dataset.t === String(i)));
     $('#acont').innerHTML = '<span class="cargando"></span>';
@@ -3371,7 +3371,7 @@ const MOTIVOS_EXT = { LECTURA: 'No se pudo leer', NO_ES_FACTURA: 'No parece fact
 const esExt = () => !!S.soc && S.soc !== 'ARGENTINA';
 const socActual = () => (S.socs || []).find(s => s.sigla === S.soc) || { sigla: S.soc, nombre: S.soc };
 const nroExt = (f) => f.numero_original || (f.numero != null ? `${String(f.pto_vta ?? '').padStart(4, '0')}-${String(f.numero).padStart(8, '0')}` : '—');
-const monExt = (v, mon) => v == null || v === '' ? '—' : (mon ? esc(mon) + ' ' : '') + fmtNum.format(Number(v) || 0);
+const monExt = (v, mon) => v == null || v === '' ? '—' : (mon ? esc(SIMBOLO[mon] || mon) + ' ' : '') + fmtNum.format(Number(v) || 0);
 const PADRON_TXT = { sin_armar: 'Todavía no se armó', pendiente: 'Por empezar a armarse', corriendo: 'Armándose', completando: 'Terminando de armarse', completo: 'Completo' };
 
 // ---- Moneda y datos bancarios según la sociedad ----
@@ -3426,9 +3426,12 @@ function conectarSelector() {
 
 const RUTAS_EXT = [
   { re: /^#\/x\/inicio$/, v: vistaExtInicio, nav: 'x/inicio', miga: '<b>Inicio</b>' },
-  { re: /^#\/x\/facturas$/, v: vistaExtFacturas, nav: 'x/facturas', miga: 'Trabajo / <b>Facturas</b>' },
-  { re: /^#\/x\/factura\/(\d+)$/, v: vistaExtFactura, nav: 'x/facturas', miga: 'Trabajo / <b>Factura</b>' },
+  { re: /^#\/x\/bandeja$/, v: (el) => vistaExtFacturas(el, 'revisar'), nav: 'x/bandeja', miga: 'Trabajo / <b>Para revisar</b>' },
+  { re: /^#\/x\/shares$/, v: (el) => vistaExtFacturas(el, 'listas'), nav: 'x/shares', miga: 'Trabajo / <b>Enviar a Shares</b>' },
+  { re: /^#\/x\/facturas$/, v: (el) => vistaExtFacturas(el, 'todas'), nav: 'x/facturas', miga: 'Trabajo / <b>Todas las facturas</b>' },
+  { re: /^#\/x\/factura\/(\d+)$/, v: vistaExtFactura, nav: 'x/bandeja', miga: 'Trabajo / <b>Factura</b>' },
   { re: /^#\/x\/proveedores$/, v: vistaExtProveedores, nav: 'x/proveedores', miga: 'Datos / <b>Proveedores</b>' },
+  { re: /^#\/x\/config$/, v: vistaExtConfig, nav: 'x/config', miga: 'Datos / <b>Configuración</b>' },
   // Pagos y análisis: las mismas pantallas que Argentina, con los datos de la sociedad elegida
   { re: /^#\/pagos$/, v: vistaPagos, nav: 'pagos', miga: 'Trabajo / <b>Agenda de pagos</b>' },
   { re: /^#\/propuestas$/, v: vistaPropuestas, nav: 'propuestas', miga: 'Pagos / <b>Propuestas</b>' },
@@ -3441,42 +3444,51 @@ const RUTAS_EXT = [
   { re: /^#\/guia$/, v: vistaGuia, nav: 'guia', miga: '<b>Guía de uso</b>' },
   { re: /^#\/cuenta$/, v: vistaMiCuenta, nav: '', miga: '<b>Mi cuenta</b>' },
 ];
+// Mismo marco que Argentina: mismas secciones, mismo orden y mismos nombres. Cambian solo los datos de atrás.
 function shellExt(ruta) {
   const a = ruta.nav, soc = socActual();
   const it = (k, ic, t, cnt = '') => `<a href="#/${k}" class="${k === a ? 'activo' : ''}" ${k === a ? 'aria-current="page"' : ''}>${ICO[ic]}<span>${t}</span>${cnt}</a>`;
-  const rol = { admin: 'Administrador', aprobador: 'Aprobador', carga: 'Carga', consulta: 'Consulta' }[S.user.rol] || S.user.rol;
+  const rol = { admin: 'Administrador', aprobador: 'Aprobador', carga: 'Carga', director: 'Director' }[S.user.rol] || S.user.rol;
+  const dir = esDirector();
   return `<div class="app">
     <aside class="side">
-      <a class="brand" href="#/x/inicio"><img src="logo-negro.png" alt="Lucciano's"><span>Facturas de proveedores</span></a>
-      <div class="soc-lado"><small>Sociedad</small><b>${esc(soc.nombre)}</b><span>${esc(paisDeSoc(soc))} · ${esc(S.monLoc || '')}</span></div>
+      <a class="brand" href="#/${dir ? 'propuestas' : 'x/inicio'}"><img src="logo-negro.png" alt="Lucciano's"><span>Facturas de proveedores</span></a>
       <nav class="nav" aria-label="Secciones">
-        ${esDirector() ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
+        ${dir ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
         ${it('x/inicio', 'home', 'Inicio')}
         <div class="grp-t">Trabajo</div>
-        ${it('x/facturas', 'doc', 'Facturas', '<span class="cnt hot" data-cnt="xrevisar"></span>')}
+        ${it('x/bandeja', 'inbox', 'Para revisar', '<span class="cnt hot" data-cnt="xrevisar"></span>')}
+        ${puede('aprobador') ? it('x/shares', 'send', 'Enviar a Shares', '<span class="cnt" data-cnt="xlista"></span>') : ''}
+        ${it('x/facturas', 'doc', 'Todas las facturas')}
         ${it('pagos', 'calendar', 'Agenda de pagos')}
         ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas de pago', '<span class="cnt" data-cnt="pagos"></span>') : ''}
         ${puede('admin') ? it('analisis-pagos', 'chart', 'Análisis de pagos') : ''}
         <div class="grp-t">Datos</div>
         ${it('x/proveedores', 'users', 'Proveedores')}
-        ${it('analisis', 'chart', 'Análisis de compras')}`}
+        ${it('analisis', 'chart', 'Análisis de compras')}
+        ${puede('admin') ? it('x/config', 'gear', 'Configuración') : ''}
+        <div class="grp-t">Ayuda</div>
+        ${it('guia', 'book', 'Guía de uso')}`}
       </nav>
       <div class="me"><a class="av" href="#/cuenta" title="Mi cuenta">${esc(iniciales(S.user.nombre))}</a>
         <a class="who" href="#/cuenta"><b>${esc(S.user.nombre)}</b><small>${esc(rol)}</small></a>
         <div class="ibtns"><button class="ibtn" id="b-tema" title="Claro / oscuro" aria-label="Cambiar tema">${temaActual() === 'dark' ? ICO.sun : ICO.moon}</button><a class="ibtn" href="${PORTAL}" title="Volver al portal" aria-label="Volver al portal">${svgI('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')}</a></div></div>
     </aside>
     <div style="min-width:0">
-      <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div><span style="flex:1"></span>
+      <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div>
+        ${dir ? '<span style="flex:1"></span>' : `<label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar factura o proveedor…" aria-label="Buscar"><kbd>Ctrl K</kbd></label>
+        <div class="estado-sis" title="Moneda de la sociedad"><i></i>${esc(paisDeSoc(soc))} · ${esc(S.monLoc || '')}</div>`}
         ${selectorSoc()}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
       <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
     </div></div>
-    <nav class="mnav" aria-label="Secciones">${esDirector() ? `
+    <nav class="mnav" aria-label="Secciones">${dir ? `
       <a href="#/propuestas" class="${a === 'propuestas' ? 'activo' : ''}">${ICO.coin}Aprobar<span class="cnt hot" data-cnt="pagos"></span></a>
       <a href="#/analisis-pagos" class="${a === 'analisis-pagos' ? 'activo' : ''}">${ICO.chart}Análisis</a>
       <a href="#/guia" class="${a === 'guia' ? 'activo' : ''}">${ICO.book}Ayuda</a>` : `
       <a href="#/x/inicio" class="${a === 'x/inicio' ? 'activo' : ''}">${ICO.home}Inicio</a>
-      <a href="#/x/facturas" class="${a === 'x/facturas' ? 'activo' : ''}">${ICO.doc}Facturas<span class="cnt hot" data-cnt="xrevisar"></span></a>
-      <a href="#/pagos" class="${a === 'pagos' ? 'activo' : ''}">${ICO.calendar}Pagos</a>
+      <a href="#/x/bandeja" class="${a === 'x/bandeja' ? 'activo' : ''}">${ICO.inbox}Revisar<span class="cnt hot" data-cnt="xrevisar"></span></a>
+      ${puede('aprobador') ? `<a href="#/x/shares" class="${a === 'x/shares' ? 'activo' : ''}">${ICO.send}Shares</a>` : ''}
+      <a href="#/x/facturas" class="${a === 'x/facturas' ? 'activo' : ''}">${ICO.doc}Facturas</a>
       <a href="#/x/proveedores" class="${a === 'x/proveedores' ? 'activo' : ''}">${ICO.users}Proveed.</a>`}
     </nav>`;
 }
@@ -3492,6 +3504,15 @@ async function routerExt(h) {
   $('#b-actualizar').onclick = actualizar;
   $('#b-tema').onclick = alternarTema;
   conectarSelector();
+  // Buscador de arriba: un número abre esa factura; si no, busca en todas las facturas de la sociedad
+  const bg = $('#buscar-global');
+  if (bg) bg.onkeydown = (e) => {
+    if (e.key !== 'Enter' || !bg.value.trim()) return;
+    const q = bg.value.trim();
+    if (/^#?\d{1,6}$/.test(q)) { location.hash = '#/x/factura/' + q.replace('#', ''); return; }
+    sessionStorage.setItem('ext_q', q);
+    if (location.hash === '#/x/facturas') router(); else location.hash = '#/x/facturas';
+  };
   S.vista = h;
   window.scrollTo(0, 0);
   contadoresExt();
@@ -3503,56 +3524,72 @@ async function contadoresExt(t = null) {
     if (esDirector()) { const rp = await api('/api/pagos/resumen'); return pintarContadores({ pagos: rp.esperando || 0 }); }
     t = t || await api('/api/ext/tablero?pais=' + S.soc);
     const rp = puede('aprobador') ? await api('/api/pagos/resumen').catch(() => ({})) : {};
-    pintarContadores({ xrevisar: t.por_estado?.ext_revisar?.n || 0, pagos: rp.por_pagar || 0 });
+    pintarContadores({ xrevisar: t.por_estado?.ext_revisar?.n || 0, xlista: (t.por_estado?.ext_lista?.n || 0) + (t.por_estado?.ext_error?.n || 0), pagos: rp.por_pagar || 0 });
   } catch { /* no es crítico */ }
 }
 async function cuentasExtF(forzar = false) {
-  if (!S.cuentasExt || S.cuentasExt.pais !== S.soc || forzar) S.cuentasExt = { pais: S.soc, lista: (await api('/api/ext/cuentas?pais=' + S.soc)).cuentas };
+  if (!S.cuentasExt || S.cuentasExt.pais !== S.soc || forzar) S.cuentasExt = { pais: S.soc, lista: (await api('/api/ext/cuentas?pais=' + S.soc + (forzar ? '&forzar=1' : ''))).cuentas };
   return S.cuentasExt.lista;
 }
+const fmtUSD = (v) => 'US$ ' + (Number(v) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// ---- Inicio de la sociedad ----
+// ---- Inicio de la sociedad: el mismo tablero que Argentina ----
 async function vistaExtInicio(el) {
   const t = await api('/api/ext/tablero?pais=' + S.soc);
   contadoresExt(t);
   const pe = (k) => t.por_estado[k] || { n: 0, monto: 0 };
   const soc = socActual();
-  const nRev = pe('ext_revisar').n, nLee = pe('ext_recibida').n + pe('ext_leyendo').n, nLista = pe('ext_lista').n + pe('ext_error').n;
+  const nRev = pe('ext_revisar').n, nLee = pe('ext_recibida').n + pe('ext_leyendo').n, nLista = pe('ext_lista').n, nErr = pe('ext_error').n;
   const hora = new Date().getHours();
   const saludo = hora < 13 ? 'Buen día' : hora < 20 ? 'Buenas tardes' : 'Buenas noches';
+  const hoyTxt = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
   const pad = t.padron || {};
+  const maxM = Math.max(1, ...(t.motivos || []).map(x => x.n));
   el.innerHTML = `
     <div class="encabezado">
-      <div><h1>${saludo}, ${esc(String(S.user.nombre).split(' ')[0])}</h1><p>${esc(soc.nombre)} · las facturas se cargan subiendo el PDF</p></div>
+      <div><h1>${saludo}, ${esc(String(S.user.nombre).split(' ')[0])}</h1><p>${esc(hoyTxt.charAt(0).toUpperCase() + hoyTxt.slice(1))} · ${esc(soc.nombre)} · las facturas se cargan subiendo el PDF</p></div>
       <div class="acciones">${S.user.rol !== 'consulta' ? `<button class="btn btn-negro" id="b-subir">${ICO.upload}Subir factura</button>` : ''}</div>
     </div>
     <section class="hero ${nRev ? '' : 'tranqui'}">
       <div><span class="et">Para revisar ahora</span>
-        <h2>${nRev ? `${nRev} ${nRev === 1 ? 'factura necesita' : 'facturas necesitan'} revisión` : 'No hay facturas para revisar'}</h2>
-        <p>${nRev ? 'Cada una dice qué le falta. Lo más común: elegir el proveedor la primera vez o confirmar la cuenta.' : nLista ? 'Las que están listas se mandan a Shares desde su pantalla o todas juntas desde “Facturas”.' : 'Subí el PDF de una factura y la app la lee sola.'}</p></div>
-      <div class="lado"><span class="grande">${nRev}</span>${nRev ? `<a class="btn btn-acento btn-grande" href="#/x/facturas" data-filtro="revisar">Empezar a revisar ${ICO.arrow}</a>` : nLista && puede('aprobador') ? `<a class="btn btn-acento btn-grande" href="#/x/facturas" data-filtro="listas">Ver listas para Shares ${ICO.arrow}</a>` : ''}</div>
+        <h2>${nRev ? `${nRev} ${nRev === 1 ? 'factura requiere' : 'facturas requieren'} revisión` : 'No hay facturas pendientes de revisión'}</h2>
+        <p>${nRev ? 'Cada una indica qué le falta. Lo más común: elegir el proveedor la primera vez o confirmar la cuenta.' : nLista ? 'Las que están listas pueden enviarse desde “Enviar a Shares”.' : 'Subí el PDF de una factura y la app la lee sola.'}</p>
+        ${(t.motivos || []).length ? `<div class="motivos">${t.motivos.map(m => `<span>${m.n} · ${esc((MOTIVOS_EXT[m.cod] || m.cod).toLowerCase())}</span>`).join('')}</div>` : ''}</div>
+      <div class="lado"><span class="grande">${nRev}</span>${nRev ? `<a class="btn btn-acento btn-grande" href="#/x/bandeja">Empezar a revisar ${ICO.arrow}</a>` : puede('aprobador') && nLista ? `<a class="btn btn-acento btn-grande" href="#/x/shares">Ver listas para Shares ${ICO.arrow}</a>` : ''}</div>
     </section>
     <nav class="panel recorrido" aria-label="Recorrido de las facturas">
-      <a href="#/x/facturas" data-filtro="revisar"><h3>Leyendo</h3><div class="v">${nLee}</div><div class="s">tardan 1–2 minutos</div></a>
-      <a href="#/x/facturas" data-filtro="revisar" class="${nRev ? 'act' : ''}"><h3>Para revisar</h3><div class="v">${nRev}</div><div class="s">${fmtNum.format(pe('ext_revisar').monto)}</div></a>
-      <a href="#/x/facturas" data-filtro="listas" class="bien"><h3>Listas para Shares</h3><div class="v">${nLista}</div><div class="s">${pe('ext_error').n ? pe('ext_error').n + ' con error de Shares' : fmtNum.format(pe('ext_lista').monto)}</div></a>
-      <a href="#/x/facturas" data-filtro="cargadas"><h3>Cargadas en el mes</h3><div class="v">${t.cargadas_mes}</div><div class="s">${pe('ext_cargada').n} en total</div></a>
+      <a href="#/x/facturas"><h3>Recibidas hoy</h3><div class="v">${t.recibidas_hoy || 0}</div><div class="s">${t.recibidas_mes || 0} en el mes</div></a>
+      <a href="#/x/bandeja"><h3>Leyendo</h3><div class="v">${nLee}</div><div class="s">tardan unos minutos</div></a>
+      <a href="#/x/bandeja" class="${nRev ? 'act' : ''}"><h3>Para revisar</h3><div class="v">${nRev}</div><div class="s">${$$corto(pe('ext_revisar').monto)}</div></a>
+      <a href="${puede('aprobador') ? '#/x/shares' : '#/x/facturas'}" class="bien"><h3>Listas para Shares</h3><div class="v">${nLista}</div><div class="s">${$$corto(pe('ext_lista').monto)}</div></a>
+      <a href="${nErr ? '#/x/shares' : '#/x/facturas'}" class="${nErr ? 'mal' : ''}"><h3>Cargadas en el mes</h3><div class="v">${t.cargadas_mes}</div><div class="s">${nErr ? `${nErr} con error de Shares` : `${pe('ext_cargada').n} en total`}</div></a>
     </nav>
+    <div class="kpis">
+      <a class="kpi" href="#/x/proveedores"><div class="et">Proveedores reconocidos</div><div class="val">${pad.proveedores || 0}</div><div class="sub">padrón de Shares · ${esc((PADRON_TXT[pad.estado] || pad.estado || '').toLowerCase())}</div></a>
+      <a class="kpi" href="#/pagos"><div class="et">Vencen en 7 días</div><div class="val">${$$corto(t.vencen_7_dias?.monto || 0)}</div><div class="sub">${t.vencen_7_dias?.n || 0} factura(s)</div></a>
+      <div class="kpi"><div class="et">Lectura del mes</div><div class="val">${t.gasto_ia_mes?.lecturas || 0}</div><div class="sub">facturas leídas con IA</div></div>
+      ${puede('admin') ? `<a class="kpi" href="#/x/config" data-tab="gasto"><div class="et">Gasto en IA del mes</div><div class="val">${fmtUSD(t.gasto_ia_mes?.usd)}</div><div class="sub">de esta sociedad · ver detalle</div></a>` : ''}
+    </div>
     <div class="dos">
+      <div class="panel"><div class="panel-titulo"><h2>Qué está trabando</h2><span class="ayuda">seleccioná un motivo para ver las facturas</span></div>
+        ${(t.motivos || []).length ? `<ul class="traba">${t.motivos.map(m => `<li data-href="#/x/bandeja" tabindex="0"><span class="ico" style="background:var(--${/PENDIENTE/.test(m.cod) ? 'warn-bg' : 'neg-bg'});color:var(--${/PENDIENTE/.test(m.cod) ? 'warn' : 'neg'})">${ICO[/PENDIENTE/.test(m.cod) ? 'clock' : 'alert']}</span>
+          <div><div class="t">${esc(MOTIVOS_EXT[m.cod] || m.cod)}</div><div class="barrita"><i style="width:${Math.round(100 * m.n / maxM)}%;background:var(--${/PENDIENTE/.test(m.cod) ? 'warn' : 'neg'})"></i></div></div><span class="n">${m.n}</span></li>`).join('')}</ul>`
+        : `<div class="vacio"><span class="grande">Nada trabado</span>No hay facturas con observaciones.</div>`}</div>
       <div class="panel"><div class="panel-titulo"><h2>Últimas que entraron</h2><a class="btn btn-ghost btn-chico" href="#/x/facturas">Ver todas</a></div>
         ${t.ultimas.length ? `<ul class="feed">${t.ultimas.map(f => `<li data-id="${f.id}" tabindex="0">${cuad(f.razon_social_emisor || f.archivo_nombre)}<div style="min-width:0"><div class="t">${esc(f.razon_social_emisor || f.archivo_nombre || 'Sin identificar')}</div><div class="d">${f.tipo === 'NC' ? 'Nota de crédito' : 'Factura'} ${esc(nroExt(f))}</div></div>
           <div class="r"><b>${monExt(f.total, f.moneda)}</b>${badgeExt(f.estado)}</div></li>`).join('')}</ul>` : '<div class="vacio">Todavía no se subió ninguna factura de esta sociedad.</div>'}</div>
-      <div class="panel panel-pad"><h2 style="margin-bottom:6px">Padrón de proveedores</h2>
-        <p class="muted" style="margin:0 0 10px">La app reconoce al proveedor por su ${esc({ ITA: 'partita IVA', ESP: 'NIF', U: 'RUT', USA: 'EIN' }[soc.region || String(S.soc).replace(/\d+$/, '')] || 'identificador fiscal')} con la lista de proveedores de Shares de esta sociedad. Se arma sola, de a poco.</p>
-        <p style="margin:0"><b>${pad.proveedores || 0}</b> proveedores · <span class="badge ${pad.estado === 'completo' ? 'b-ok' : 'b-aviso'}">${esc(PADRON_TXT[pad.estado] || pad.estado)}</span></p>
-        <a class="btn btn-chico" href="#/x/proveedores" style="margin-top:12px">${ICO.users}Ver proveedores</a></div>
     </div>`;
   if ($('#b-subir', el)) $('#b-subir', el).onclick = modalSubirExt;
+  if (puede('aprobador')) api('/api/pagos/resumen').then(rp => {
+    const txt = [rp.esperando ? `${rp.esperando} propuesta(s) esperando al Director` : '', rp.por_pagar ? `${rp.por_pagar} pago(s) aprobados pendientes` : '', rp.borradores ? `${rp.borradores} borrador(es)` : ''].filter(Boolean);
+    const hero = $('.hero', el);
+    if (txt.length && hero && !$('.aviso-pagos', el)) hero.insertAdjacentHTML('afterend', `<a class="panel panel-pad aviso-pagos" href="#/propuestas">${ICO.coin}<span><b>Pagos:</b> ${esc(txt.join(' · '))}</span>${ICO.arrow}</a>`);
+  }).catch(() => null);
   $$('.feed li', el).forEach(li => li.onclick = li.onkeydown = (e) => { if (e.type === 'keydown' && e.key !== 'Enter') return; location.hash = '#/x/factura/' + li.dataset.id; });
-  $$('[data-filtro]', el).forEach(a => a.onclick = () => sessionStorage.setItem('ext_filtro', a.dataset.filtro));
+  $$('.traba li', el).forEach(li => li.onclick = li.onkeydown = (e) => { if (e.type === 'keydown' && e.key !== 'Enter') return; location.hash = li.dataset.href; });
+  $$('[data-tab]', el).forEach(a => a.onclick = () => sessionStorage.setItem('ext_cfg_tab', a.dataset.tab));
 }
 
-// ---- Subir PDF: se guarda y se lee con IA en el momento ----
 function modalSubirExt() {
   const soc = socActual();
   modal(`<h2>Subir factura</h2><p class="muted">Se carga en <b>${esc(soc.nombre)}</b>. Después la IA la lee sola, en los próximos minutos: no hace falta esperar con la pantalla abierta.</p>
@@ -3586,16 +3623,22 @@ function modalSubirExt() {
   });
 }
 
-// ---- Lista de facturas de la sociedad ----
+// ---- Listas de facturas de la sociedad: "Para revisar", "Enviar a Shares" y "Todas las facturas" ----
 const FILTROS_EXT = { revisar: ['Para revisar', 'ext_revisar,ext_recibida,ext_leyendo'], listas: ['Listas para Shares', 'ext_lista,ext_error,ext_enviando'], cargadas: ['Cargadas', 'ext_cargada'], rechazadas: ['Rechazadas', 'ext_rechazada'], todas: ['Todas', ''] };
-async function vistaExtFacturas(el) {
-  let filtro = sessionStorage.getItem('ext_filtro') || 'todas';
+async function vistaExtFacturas(el, modo = 'todas') {
+  let filtro = modo === 'todas' ? (sessionStorage.getItem('ext_filtro') || 'todas') : modo;
   sessionStorage.removeItem('ext_filtro');
-  el.innerHTML = `<div class="encabezado"><div><h1>Facturas</h1><p>${esc(socActual().nombre)}: todas las facturas subidas, con su PDF.</p></div>
-    <div class="acciones"><button class="btn btn-acento" id="b-env-todas" hidden>${ICO.send}Enviar todas a Shares</button>${S.user.rol !== 'consulta' ? `<button class="btn btn-negro" id="b-subir">${ICO.upload}Subir factura</button>` : ''}</div></div>
-    <div class="seg" role="tablist" id="seg">${Object.entries(FILTROS_EXT).map(([k, [t]]) => `<button data-f="${k}" class="${k === filtro ? 'on' : ''}" role="tab">${esc(t)}</button>`).join('')}</div>
-    <div class="panel"><div class="filtros"><div class="campo ancho"><label for="q">Buscar</label><input id="q" placeholder="Proveedor, identificador fiscal, número o #id"></div></div>
-      <div class="tabla-wrap"><table><thead><tr><th>Proveedor</th><th>Estado</th><th>Comprobante</th><th>Emisión</th><th class="num">Total</th><th>Qué falta</th></tr></thead><tbody id="tb"></tbody></table></div>
+  const q0 = sessionStorage.getItem('ext_q') || ''; sessionStorage.removeItem('ext_q');
+  const TIT = {
+    revisar: ['Para revisar', 'Facturas con observaciones pendientes. Cada fila indica el motivo; una vez resuelto, la factura continúa el circuito.'],
+    listas: ['Enviar a Shares', 'Facturas que superaron todos los controles. Se envían de a una o todas juntas; antes de cada envío se controla en vivo que no estén ya en Shares.'],
+    todas: ['Todas las facturas', `Registro completo de las facturas de ${socActual().nombre}, con acceso al PDF original.`],
+  }[modo];
+  el.innerHTML = `<div class="encabezado"><div><h1>${TIT[0]}</h1><p>${esc(TIT[1])}</p></div>
+    <div class="acciones">${modo === 'listas' && puede('aprobador') ? `<button class="btn btn-acento" id="b-env-todas" hidden>${ICO.send}Enviar todas a Shares</button>` : ''}${S.user.rol !== 'consulta' ? `<button class="btn btn-negro" id="b-subir">${ICO.upload}Subir factura</button>` : ''}</div></div>
+    ${modo === 'todas' ? `<div class="seg" role="tablist" id="seg">${Object.entries(FILTROS_EXT).map(([k, [t]]) => `<button data-f="${k}" class="${k === filtro ? 'on' : ''}" role="tab">${esc(t)}</button>`).join('')}</div>` : ''}
+    <div class="panel"><div class="filtros"><div class="campo ancho"><label for="q">Buscar</label><input id="q" placeholder="Proveedor, identificador fiscal, número o #id" value="${esc(q0)}"></div></div>
+      <div class="tabla-wrap"><table><thead><tr><th>Proveedor</th><th>Estado</th><th>Comprobante</th><th>Emisión</th><th class="num">Total</th><th>${modo === 'listas' ? 'Cuenta' : 'Motivos'}</th></tr></thead><tbody id="tb"></tbody></table></div>
       <div class="paginacion"><span id="pg-info"></span></div></div>`;
   let lista = [];
   const cargar = async () => {
@@ -3604,28 +3647,28 @@ async function vistaExtFacturas(el) {
     if ($('#q').value.trim()) p.set('q', $('#q').value.trim());
     const r = await api('/api/ext/facturas?' + p);
     lista = r.facturas;
+    guardarCola(lista.map(f => f.id)); sessionStorage.setItem('ext_volver', location.hash);
     $('#tb').innerHTML = lista.length ? lista.map(f => `<tr class="click" data-id="${f.id}">
       <td><div class="prov">${cuad(f.razon_social_emisor || f.archivo_nombre)}<div><b>${esc(f.razon_social_emisor || f.archivo_nombre || 'Sin identificar')}</b><small class="mono">${f.id_fiscal ? esc(f.id_fiscal) + ' · ' : ''}#${f.id}</small></div></div></td>
-      <td>${badgeExt(f.estado)}<small class="sub-celda">subida ${fmtFH(f.recibido_at)}</small></td>
+      <td>${badgeExt(f.estado)}<small class="sub-celda">recibida ${fmtFH(f.recibido_at)}</small></td>
       <td class="mono">${f.tipo === 'NC' ? 'NC ' : ''}${esc(nroExt(f))}</td>
       <td class="mono">${fmtF(f.fecha_emision)}${f.fecha_vto ? `<small class="sub-celda">vence ${fmtF(f.fecha_vto)}</small>` : ''}</td>
       <td class="num"><b>${monExt(f.total, f.moneda)}</b></td>
-      <td class="celda-motivos">${f.estado === 'ext_rechazada' && f.rechazo_motivo ? `<div class="small muted">${esc(f.rechazo_motivo)}</div>` : `<div class="chips">${(f.motivos || []).slice(0, 3).map(c => `<span class="badge ${/PENDIENTE/.test(c) ? 'b-aviso' : 'b-critica'}">${esc(MOTIVOS_EXT[c] || c)}</span>`).join('')}</div>`}</td></tr>`).join('')
-      : `<tr><td colspan="6" class="vacio">No hay facturas para mostrar.</td></tr>`;
-    $('#pg-info').textContent = `${r.total} factura(s)${r.total > lista.length ? ` · se muestran ${lista.length}` : ''}`;
+      <td class="celda-motivos">${f.estado === 'ext_rechazada' && f.rechazo_motivo ? `<div class="small muted">${esc(f.rechazo_motivo)}</div>` : `<div class="chips">${(f.motivos || []).slice(0, 3).map(c => `<span class="badge ${/PENDIENTE/.test(c) ? 'b-aviso' : 'b-critica'}">${esc(MOTIVOS_EXT[c] || c)}</span>`).join('')}</div>${f.estado === 'ext_error' && f.error_proceso ? `<div class="small muted">${esc(String(f.error_proceso).slice(0, 80))}</div>` : ''}`}</td></tr>`).join('')
+      : `<tr><td colspan="6" class="vacio">${modo === 'revisar' ? '<span class="grande">¡Bandeja limpia!</span>No hay facturas pendientes de revisión.' : modo === 'listas' ? 'No hay facturas listas para enviar.' : 'No hay facturas para mostrar.'}</td></tr>`;
+    const tot = lista.reduce((a, f) => a + (Number(f.total) || 0), 0);
+    $('#pg-info').textContent = `${r.total} factura(s) · ${$$m(tot)}${r.total > lista.length ? ` · se muestran ${lista.length}` : ''}`;
     $$('#tb tr[data-id]').forEach(tr => tr.onclick = () => { location.hash = '#/x/factura/' + tr.dataset.id; });
-    const listas = lista.filter(f => f.estado === 'ext_lista');
     const be = $('#b-env-todas');
-    be.hidden = !(puede('aprobador') && filtro === 'listas' && listas.length > 1);
-    be.innerHTML = `${ICO.send}Enviar las ${listas.length} a Shares`;
+    if (be) { const listas = lista.filter(f => f.estado === 'ext_lista'); be.hidden = listas.length < 2; be.innerHTML = `${ICO.send}Enviar las ${listas.length} a Shares`; }
   };
   $$('#seg button').forEach(b => b.onclick = () => { filtro = b.dataset.f; $$('#seg button').forEach(x => x.classList.toggle('on', x === b)); cargar(); });
   let deb;
   $('#q').oninput = () => { clearTimeout(deb); deb = setTimeout(cargar, 300); };
   if ($('#b-subir')) $('#b-subir').onclick = modalSubirExt;
-  $('#b-env-todas').onclick = async () => {
+  if ($('#b-env-todas')) $('#b-env-todas').onclick = async () => {
     const listas = lista.filter(f => f.estado === 'ext_lista');
-    if (!await confirmar(`Se mandan ${listas.length} facturas a Shares, de a una. Antes de cada una se controla en vivo que no esté ya cargada.`, { boton: 'Enviar a Shares' })) return;
+    if (!await confirmar(`Se envían ${listas.length} facturas a Shares, de a una. Antes de cada una se controla en vivo que no esté ya cargada.`, { boton: 'Enviar a Shares' })) return;
     const b = $('#b-env-todas');
     await conBoton(b, async () => {
       let ok = 0; const mal = [];
@@ -3636,12 +3679,76 @@ async function vistaExtFacturas(el) {
       toast(`${ok} cargada(s) en Shares${mal.length ? ` · ${mal.length} con problema` : ''}`, !!mal.length);
       if (mal.length) modal(`<h2>Algunas no se enviaron</h2><ul class="small">${mal.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
     });
-    S.cnt = null; cargar();
+    S.cnt = null; cargar(); contadoresExt();
   };
   await cargar();
 }
 
-// ---- Pantalla de una factura: PDF a la izquierda, datos a la derecha ----
+// ---- Configuración de la sociedad (mismas pestañas que Argentina: Salud, Cuentas, Gasto en IA, Auditoría) ----
+async function vistaExtConfig(el) {
+  if (!puede('admin')) throw new Error('Necesitás rol administrador.');
+  const tabs = [['salud', 'Salud', extCfgSalud], ['cuentas', 'Cuentas', extCfgCuentas], ['gasto', 'Gasto en IA', adminGastoIA], ['auditoria', 'Auditoría', adminAuditoria]];
+  const t0 = sessionStorage.getItem('ext_cfg_tab'); sessionStorage.removeItem('ext_cfg_tab');
+  el.innerHTML = `<div class="encabezado"><div><h1>Configuración</h1><p>${esc(socActual().nombre)}: conexiones, plan de cuentas, gasto en lectura con IA y auditoría.</p></div></div>
+    <div class="panel"><div class="tabs" id="atabs">${tabs.map(([k, t]) => `<button data-t="${k}">${t}</button>`).join('')}</div><div id="acont" class="panel-pad"></div></div>`;
+  const ir = async (k) => {
+    $$('#atabs button').forEach(b => b.classList.toggle('activo', b.dataset.t === k));
+    $('#acont').innerHTML = '<span class="cargando"></span>';
+    try { await tabs.find(x => x[0] === k)[2]($('#acont')); } catch (e) { $('#acont').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  };
+  $$('#atabs button').forEach(b => b.onclick = () => ir(b.dataset.t));
+  ir(tabs.some(x => x[0] === t0) ? t0 : 'salud');
+}
+async function extCfgSalud(el) {
+  const s = await api('/api/ext/salud?pais=' + S.soc);
+  const p = s.padron || {}, im = s.impagas;
+  const fila = (ok, t, det, extra = '') => `<tr><td>${ok ? '<span class="badge b-ok">OK</span>' : '<span class="badge b-normal">Falta</span>'}</td><td><b>${t}</b><div class="small muted">${det}</div></td><td class="acciones">${extra}</td></tr>`;
+  el.innerHTML = `<table><tbody>
+    ${fila(s.shares, 'Shares', 'Mismo usuario que Argentina; las consultas van con la sociedad elegida (sin CUIT).')}
+    ${fila(s.gemini, 'Lectura con IA', `Servicio compartido de lectura · ${s.cola_lectura?.fila || 0} en la fila · ${s.cola_lectura?.leyendo || 0} leyéndose · este mes ${s.gasto_ia_mes.lecturas} lectura(s), ${fmtUSD(s.gasto_ia_mes.usd)}`)}
+    ${fila(p.estado === 'completo', 'Padrón de proveedores', `${p.proveedores || 0} proveedores · ${esc(PADRON_TXT[p.estado] || p.estado || '')}${p.estado && !['completo', 'sin_armar'].includes(p.estado) ? ` (va por el N.º ${p.proximo_id})` : ''}${p.error ? ' · último aviso: ' + esc(p.error) : ''}`, `<a class="btn btn-chico" href="#/x/proveedores">Ver</a>`)}
+    ${fila(s.cuentas > 0, 'Plan de cuentas', `${s.cuentas} cuentas traídas de Shares`, `<button class="btn btn-chico" id="b-cta">${ICO.refresh}Actualizar</button>`)}
+    ${fila(!!im?.at && !s.impagas_error, 'Impagas en Shares', im?.at ? `${im.impagas ?? 0} impagas · actualizadas ${fmtFH(im.at)} · se renuevan solas cada 30 min` : 'Todavía no se consultaron (se consultan al abrir la agenda o el cron)', '')}
+    ${fila(true, 'Sociedad', `${esc(s.pais_nombre)} · moneda ${esc(s.moneda)} · IVA general ${s.iva_general != null ? s.iva_general + '%' : 'no aplica'} · identificador fiscal: ${esc(s.id_fiscal || '—')}`)}
+  </tbody></table><p class="small muted">Versión ${esc(s.version)}</p>`;
+  $('#b-cta', el).onclick = () => conBoton($('#b-cta', el), async () => { const c = await cuentasExtF(true); toast(`${c.length} cuentas actualizadas desde Shares`); extCfgSalud(el); });
+}
+async function extCfgCuentas(el) {
+  const r = await api('/api/pagos/cuentas');
+  el.innerHTML = `<div class="acciones" style="margin-bottom:12px"><button class="btn" id="b-cta">${ICO.refresh}Actualizar desde Shares</button><a class="btn btn-ghost" href="#/pagos-ajustes">${ICO.sliders}Categorías de pago</a></div>
+    <p class="small muted">El plan de cuentas de ${esc(socActual().nombre)} sale de Shares y se renueva solo cada día. La categoría (Gastos, Inversión o Materia prima) agrupa los pagos en la aprobación del Director; se cambia en “Categorías de pago”.</p>
+    <div class="filtros"><div class="campo ancho"><label for="qc">Buscar</label><input id="qc" placeholder="Código o nombre de la cuenta"></div></div>
+    <div class="tabla-wrap"><table><thead><tr><th>Código</th><th>Cuenta</th><th>Categoría de pago</th></tr></thead><tbody id="tbc"></tbody></table></div>`;
+  const pintar = () => {
+    const q = $('#qc', el).value.trim().toLowerCase();
+    const ls = r.cuentas.filter(c => !q || String(c.codigo_concepto).includes(q) || String(c.denominacion).toLowerCase().includes(q));
+    $('#tbc', el).innerHTML = ls.length ? ls.map(c => `<tr><td class="mono">${c.codigo_concepto}</td><td>${esc(c.denominacion)}</td><td>${dotCat(c.efectiva)}${esc(nomCat(c.efectiva))}${c.categoria ? '' : ' <span class="muted small">(sugerida)</span>'}</td></tr>`).join('') : '<tr><td colspan="3" class="vacio">Sin cuentas.</td></tr>';
+  };
+  $('#qc', el).oninput = pintar;
+  $('#b-cta', el).onclick = () => conBoton($('#b-cta', el), async () => { await cuentasExtF(true); toast('Plan de cuentas actualizado'); extCfgCuentas(el); });
+  pintar();
+}
+
+// ---- Gasto en lectura con IA, por sociedad (Configuración, en Argentina y en cada sociedad) ----
+async function adminGastoIA(el) {
+  const r = await api('/api/admin/gasto-ia?meses=6');
+  const ultimos = r.meses;
+  const totMes = (mes) => r.sociedades.reduce((a, s) => a + (s.meses[mes]?.usd || 0), 0);
+  const filas = r.sociedades.map(s => ({ ...s, total: ultimos.reduce((a, m) => a + (s.meses[m]?.usd || 0), 0) })).sort((a, b) => (a.soc === 'ARGENTINA' ? -1 : b.soc === 'ARGENTINA' ? 1 : b.total - a.total));
+  const actual = r.mes_actual;
+  el.innerHTML = `<div class="kpis" style="margin-bottom:14px">
+      <div class="kpi"><div class="et">Este mes (toda la app)</div><div class="val">${fmtUSD(totMes(actual))}</div><div class="sub">${r.proyeccion_usd != null ? 'proyección del mes de todo el grupo ' + fmtUSD(r.proyeccion_usd) : 'sin proyección todavía'}</div></div>
+      <div class="kpi"><div class="et">Costo promedio por lectura</div><div class="val">${r.costo_promedio_usd != null ? fmtUSD(r.costo_promedio_usd) : '—'}</div><div class="sub">todas las apps del grupo</div></div>
+      <div class="kpi"><div class="et">Tope mensual (todas las apps)</div><div class="val">${r.tope_usd != null ? fmtUSD(r.tope_usd) : '—'}</div><div class="sub">${r.gasto_grupo_usd != null ? 'van ' + fmtUSD(r.gasto_grupo_usd) + ' entre todas' : ''}</div></div>
+    </div>
+    <div class="tabla-wrap"><table><thead><tr><th>Sociedad</th>${ultimos.map(m => `<th class="num">${esc(fmtMes(m, true))}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+      ${filas.map(s => `<tr><td><b>${esc(s.nombre)}</b>${s.soc === 'ARGENTINA' ? '' : `<small class="sub-celda">${(s.meses[actual]?.lecturas || 0)} lectura(s) este mes</small>`}</td>
+        ${ultimos.map(m => `<td class="num">${s.meses[m] ? fmtUSD(s.meses[m].usd) : '<span class="muted">—</span>'}</td>`).join('')}<td class="num"><b>${fmtUSD(s.total)}</b></td></tr>`).join('')}
+      <tr><td><b>Total</b></td>${ultimos.map(m => `<td class="num"><b>${fmtUSD(totMes(m))}</b></td>`).join('')}<td class="num"><b>${fmtUSD(ultimos.reduce((a, m) => a + totMes(m), 0))}</b></td></tr>
+    </tbody></table></div>
+    <p class="small muted" style="margin-top:10px">En dólares, como cobra el servicio de IA. Cada factura de afuera anota lo que costó leerla (también al volver a leerla). Argentina es el total de la app menos lo de afuera: sus facturas las lee el lector automático, que no informa el costo una por una. Los meses anteriores a esta versión solo tienen el total de Argentina si ya figuraba.</p>`;
+}
+
 async function vistaExtFactura(el, id) {
   const r = await api('/api/ext/facturas/' + id);
   if (r.factura.pais !== S.soc) {   // link de otra sociedad: se cambia sola si la persona la tiene
@@ -3660,6 +3767,7 @@ function pintarFacturaExt(el, r) {
   const bloquean = av.filter(a => a.bloquea), avisos = av.filter(a => !a.bloquea);
   const mon = c.moneda || f.moneda || '';
   const leyendo = ['ext_recibida', 'ext_leyendo'].includes(f.estado);
+  const pc = posCola(f.id), volver = /^#\/x\/(bandeja|shares|facturas)$/.test(sessionStorage.getItem('ext_volver') || '') ? sessionStorage.getItem('ext_volver') : '#/x/facturas';
 
   let tarea = '';
   if (leyendo) tarea = `<section class="tarea"><div class="panel-titulo"><h2>${f.estado === 'ext_leyendo' ? 'Se está leyendo' : 'En la fila para leer'}</h2>${badgeExt(f.estado)}</div><div class="cuerpo"><p>La IA la lee sola en los próximos minutos (la app revisa la fila cada 5). Esta pantalla se actualiza sola; también podés cerrarla y volver después.${f.error_proceso ? '<br><span class="small muted">Último intento: ' + esc(f.error_proceso) + '</span>' : ''}</p></div></section>`;
@@ -3682,7 +3790,10 @@ function pintarFacturaExt(el, r) {
   if (f.estado === 'ext_rechazada' && puede('aprobador')) bots.push(`<button class="btn" id="b-reabrir">${ICO.refresh}Reabrir</button>`);
 
   el.innerHTML = `
-  <div class="encabezado" style="margin-bottom:16px"><div class="navfact"><a class="btn btn-ghost btn-chico" href="#/x/facturas">${ICO.back}Facturas</a><span class="tag mono">#${f.id}</span><span class="tag">${esc(socActual().nombre)}</span></div></div>
+  <div class="encabezado" style="margin-bottom:16px">
+    <div class="navfact"><a class="btn btn-ghost btn-chico" href="${esc(volver)}">${ICO.back}${esc({ '#/x/bandeja': 'Para revisar', '#/x/shares': 'Enviar a Shares' }[volver] || 'Todas las facturas')}</a><span class="tag mono">#${f.id}</span>${pc.i >= 0 ? `<span class="tag">${pc.i + 1} de ${pc.n}</span>` : ''}</div>
+    ${pc.i >= 0 ? `<div class="acciones"><button class="btn btn-chico" id="b-ant" ${pc.ant ? '' : 'disabled'}>${ICO.back}Anterior</button><button class="btn btn-chico" id="b-sig" ${pc.sig ? '' : 'disabled'}>Siguiente ${ICO.arrow}</button></div>` : ''}
+  </div>
   <div class="detalle">
     <div class="visor" id="visor" aria-label="PDF de la factura"><div class="vacio"><span><span class="cargando"></span> Cargando PDF…</span></div></div>
     <div class="lado" id="lado">
@@ -3735,6 +3846,9 @@ function pintarFacturaExt(el, r) {
 }
 function conectarFacturaExt(el, r) {
   const f = r.factura, form = $('#f-ext', el);
+  const pc = posCola(f.id);
+  if ($('#b-ant', el)) $('#b-ant', el).onclick = () => { if (pc.ant) location.hash = '#/x/factura/' + pc.ant; };
+  if ($('#b-sig', el)) $('#b-sig', el).onclick = () => { if (pc.sig) location.hash = '#/x/factura/' + pc.sig; };
   const recargar = () => router();
   const leer = () => {
     const nums = (n) => $$(`[name="${n}"]`, form).map(i => numAR(i.value));
