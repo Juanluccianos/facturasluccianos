@@ -54,7 +54,7 @@ const puede = (rol) => S.user && NIVEL[S.user.rol] >= NIVEL[rol];
 
 const fmtNum = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Formateadores a prueba de datos raros: nunca devuelven "undefined", "NaN" ni "Invalid Date".
-const $$m = (n) => { if (n === null || n === undefined || n === '') return '—'; const x = Number(n); return Number.isFinite(x) ? '$ ' + fmtNum.format(x) : '—'; };
+const $$m = (n) => { if (n === null || n === undefined || n === '') return '—'; const x = Number(n); return Number.isFinite(x) ? (S.simbolo || '$') + ' ' + fmtNum.format(x) : '—'; };
 // Fechas: acepta AAAA-MM-DD (nuestra base) y DD/MM/AAAA (Shares); cualquier otra cosa se muestra tal cual
 const fmtF = (v) => {
   if (!v) return '—';
@@ -118,6 +118,8 @@ let rapidaRedibujo = null;
 function rapidaClave(path) { let u = ''; try { u = localStorage.getItem('herr_uid') || ''; } catch (e) { /* sin storage */ } return 'rapida:' + u + ':' + path; }
 function rapidaGuardar(k, d) { try { localStorage.setItem(k, JSON.stringify({ at: Date.now(), data: d })); } catch (e) { /* sin lugar: se ignora */ } }
 async function api(path, opts = {}) {
+  // Multi-país: pagos, análisis y empresas se piden para la sociedad elegida (si no se pidió otra a propósito)
+  if (typeof esExt === 'function' && esExt() && /^\/api\/(pagos|analisis|empresas)(\/|\?|$)/.test(path) && !/[?&]soc=/.test(path)) path += (path.includes('?') ? '&' : '?') + 'soc=' + encodeURIComponent(S.soc);
   const metodo = String(opts.method || 'GET').toUpperCase();
   if (metodo !== 'GET') {
     // se cambió algo: lo guardado de las pantallas rápidas (tablero, contadores) ya no vale
@@ -348,6 +350,9 @@ const ICO = {
   chat: svgI('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/>'),
   phone: svgI('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>'),
   sliders: svgI('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
+  building: svgI('<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/>'),
+  store: svgI('<path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>'),
+  chev: svgI('<path d="m6 9 6 6 6-6"/>'),
   book: svgI('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'),
 };
 const COLORES_AV = ['#b0254a', '#2d5bba', '#1f7a45', '#a85a07', '#6b4bb8', '#0f7d86', '#7a4a2e', '#c0392b'];
@@ -355,7 +360,7 @@ const iniciales = (s) => String(s || '?').replace(/[^\p{L}\p{N}\s]/gu, ' ').spli
 const colorDe = (s) => COLORES_AV[[...String(s || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORES_AV.length];
 const cuad = (s) => `<span class="cuad" style="background:${colorDe(s)}" aria-hidden="true">${esc(iniciales(s))}</span>`;
 const nombreProv = (f) => f.razon_social_emisor || (f.mail_from || '').replace(/<.*>/, '').replace(/"/g, '').trim() || f.archivo_nombre || 'Sin identificar';
-const $$corto = (n) => { n = Number(n) || 0; return Math.abs(n) >= 1e6 ? '$ ' + (n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' M' : $$m(n); };
+const $$corto = (n) => { n = Number(n) || 0; return Math.abs(n) >= 1e6 ? (S.simbolo || '$') + ' ' + (n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' M' : $$m(n); };
 
 // ---------------------------------------------------------------------------
 //  Tiempo ahorrado (minutos por factura). Ajustalos cuando midas con cronómetro.
@@ -612,8 +617,9 @@ function pintarContadores(c) { $$('[data-cnt]').forEach(x => { const n = c[x.dat
 async function router() {
   if (!S.token) return vistaLogin();
   if (S.pdfUrl) { URL.revokeObjectURL(S.pdfUrl); S.pdfUrl = null; S.pdfBytes = null; }
-  // Multi-país: con otra sociedad elegida se usan las pantallas #/x/...
-  if (esExt()) { if (!/^#\/x\//.test(location.hash) && location.hash !== '#/cuenta') { location.replace('#/x/inicio'); return routerExt('#/x/inicio'); } return routerExt(location.hash); }
+  // Multi-país: la moneda de los importes es la de la sociedad elegida; con una de afuera se usan las pantallas #/x/...
+  ponerMoneda(monedaSoc(S.soc));
+  if (esExt()) return routerExt(location.hash || '#/x/inicio');   // lo que no es de afuera (ej. #/tablero) vuelve al Inicio de la sociedad
   if (/^#\/x\//.test(location.hash)) { location.replace('#/tablero'); return; }
   const h = location.hash || (esDirector() ? '#/propuestas' : '#/tablero');
   const r = RUTAS.find(x => x.re.test(h)) || RUTAS[0];
@@ -2018,18 +2024,6 @@ async function adminSalud(el) {
   </tbody></table><p class="small muted">Versión ${esc(s.version)}</p>
   ${s.gemini_salud ? `<div style="margin-top:16px">${htmlSaludGemini(s.gemini_salud, [['Facturas por leer', String(s.cola_lectura?.pendientes ?? 0)], ['IA en pausa hasta', s.gemini_pausa_hasta || '—']])}</div>` : ''}`;
   $$('[data-probar]', el).forEach(b => b.onclick = () => conBoton(b, async () => { const r = await api('/api/probar/' + b.dataset.probar, { method: 'POST' }); toast(r.mensaje); }));
-  // Multi-país (paso 0): ver cómo devuelve Shares los datos de una sociedad de otro país (solo lectura)
-  el.insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:16px;padding:16px 18px"><b>Sociedades de otros países (prueba)</b>
-    <p class="small muted" style="margin:4px 0 10px">Consulta a Shares cómo vienen los conceptos, proveedores y facturas de una sociedad de afuera. Solo lectura.</p>
-    <div class="acciones"><select id="pp-pais">${['U','U2','ESP','ESP2','ESP3','ESP4','ITA','ITA2','USA','USA2','USA3','USA4'].map(x => `<option>${x}</option>`).join('')}</select>
-    <input id="pp-prov" placeholder="Proveedor (opcional): partita IVA, NIF, EIN o n.º en Shares" style="min-width:300px">
-    <button class="btn btn-chico" id="pp-ir">Consultar</button><button class="btn btn-chico btn-ghost" id="pp-copiar" hidden>Copiar resultado</button></div>
-    <pre id="pp-res" class="small" style="white-space:pre-wrap;max-height:50vh;overflow:auto;margin-top:10px" hidden></pre></div>`);
-  $('#pp-ir', el).onclick = () => conBoton($('#pp-ir', el), async () => {
-    const r = await api('/api/admin/probar-pais?pais=' + $('#pp-pais', el).value + '&proveedor=' + encodeURIComponent($('#pp-prov', el).value.trim()));
-    const pre = $('#pp-res', el); pre.hidden = false; pre.textContent = JSON.stringify(r, null, 2); $('#pp-copiar', el).hidden = false;
-  });
-  $('#pp-copiar', el).onclick = async () => { await navigator.clipboard.writeText($('#pp-res', el).textContent); toast('Copiado'); };
 }
 
 async function adminEmpresas(el) {
@@ -2308,7 +2302,7 @@ async function vistaPagos(el) {
   let rango = sessionStorage.getItem('pagos_rango2') || 'quince';
   if (!RANGOS[rango]) rango = 'quince';
   let fEstado = sessionStorage.getItem('pagos_f_estado') || '', fPago = sessionStorage.getItem('pagos_f_pago') || '';
-  el.innerHTML = `<div class="encabezado"><div><h1>Agenda de pagos</h1><p>Lo que falta pagar, por fecha de vencimiento y con el CBU de cada proveedor. Incluye las facturas cargadas a mano en Shares; las ya pagadas no se muestran.</p></div>
+  el.innerHTML = `<div class="encabezado"><div><h1>Agenda de pagos</h1><p>Lo que falta pagar, por fecha de vencimiento y con el ${txtBanco()} de cada proveedor. Incluye las facturas cargadas a mano en Shares; las ya pagadas no se muestran.</p></div>
     <div class="acciones">${puede('aprobador') ? `<button class="btn" id="b-sync-pagos">${ICO.refresh}Actualizar desde Shares</button>` : ''}<button class="btn" id="b-csv">${ICO.doc}Exportar CSV</button></div></div>
     <p class="small muted" id="sync-info" style="margin:-6px 0 12px"></p>
     <div class="seg" id="seg">${Object.entries(RANGOS).map(([k, r]) => `<button data-r="${k}" class="${k === rango ? 'on' : ''}">${r[0]}</button>`).join('')}</div>
@@ -2319,7 +2313,7 @@ async function vistaPagos(el) {
       <button class="btn btn-ghost btn-chico hidden" id="b-limpiar">Limpiar filtros</button></div>
       <div id="lista"><div class="vacio"><span class="cargando"></span></div></div></div>`;
   let datos = null;
-  const pesosDe = (f) => (f.ps_estado === 'parcial' && f.ps_pendiente != null ? Number(f.ps_pendiente) : (Number(f.total) || 0) * (f.moneda && f.moneda !== 'PES' && Number(f.cotizacion) > 1 ? Number(f.cotizacion) : 1)) * (TIPOS_NC_F.includes(Number(f.tipo_cbte_arca)) ? -1 : 1);
+  const pesosDe = (f) => (f.ps_estado === 'parcial' && f.ps_pendiente != null ? Number(f.ps_pendiente) : (Number(f.total) || 0) * (!esMonLocal(f.moneda) && Number(f.cotizacion) > 1 ? Number(f.cotizacion) : 1)) * (TIPOS_NC_F.includes(Number(f.tipo_cbte_arca)) ? -1 : 1);
   const pintar = () => {
     const q = $('#q').value.trim().toLowerCase();
     const hoy = datos.hoy;
@@ -2350,8 +2344,8 @@ async function vistaPagos(el) {
           return `<tr class="${f.id ? 'click' : ''}" ${f.id ? `data-id="${f.id}"` : ''}><td style="width:92px"><span class="mono ${f.fecha_vto < hoy ? 'txt-neg' : ''}">${fmtF(f.fecha_vto).slice(0, 5)}</span><small class="sub-celda">${['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(f.fecha_vto + 'T12:00:00').getDay()]}</small></td>
           <td><div class="prov">${cuad(f.razon_social_emisor || '?')}<div><b>${esc(f.razon_social_emisor || 'Sin identificar')}</b><small class="mono">${esc(f.tipo_txt || TIPOS[f.tipo_cbte_arca] || '')} ${nroCbte(f)}</small></div></div></td>
           <td>${f.origen === 'shares' ? '<span class="badge b-recibida" title="Cargada a mano en Shares: no pasó por la app">Cargada a mano en Shares</span>' : badgeEstado(f.estado)}${f._pago !== 'sin' ? `<br><span class="badge ${EST_PAGO_F[f._pago][1]}" style="margin-top:4px">${EST_PAGO_F[f._pago][0]}</span>` : ''}${f.ps_estado === 'parcial' ? `<br><span class="badge ${EST_PAGO_SH.parcial[1]}" style="margin-top:4px">${EST_PAGO_SH.parcial[0]}</span>` : ''}</td>
-          <td>${cbu ? `<span class="mono">${esc(cbu)}</span> <button class="btn-link" data-copiar="${esc(cbu)}">copiar</button>${difCbu ? `<small class="sub-celda txt-neg con-ico">${ICO.alert}distinto al de la factura</small>` : alias ? `<small class="sub-celda">${esc(alias)}</small>` : ''}` : '<span class="muted">sin CBU</span>'}</td>
-          <td class="num"><b>${$$m(f.pesos)}</b>${f.ps_estado === 'parcial' ? `<small class="sub-celda">falta de ${$$m(f.total)}</small>` : f.moneda && f.moneda !== 'PES' ? `<small class="sub-celda">${esc(f.moneda)} ${fmtNum.format(f.total)}</small>` : ''}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+          <td>${cbu ? `<span class="mono">${esc(cbu)}</span> <button class="btn-link" data-copiar="${esc(cbu)}">copiar</button>${difCbu ? `<small class="sub-celda txt-neg con-ico">${ICO.alert}distinto al de la factura</small>` : alias ? `<small class="sub-celda">${esc(alias)}</small>` : ''}` : `<span class="muted">sin ${txtBanco()}</span>`}</td>
+          <td class="num"><b>${$$m(f.pesos)}</b>${f.ps_estado === 'parcial' ? `<small class="sub-celda">falta de ${$$m(f.total)}</small>` : !esMonLocal(f.moneda) ? `<small class="sub-celda">${esc(f.moneda)} ${fmtNum.format(f.total)}</small>` : ''}</td></tr>`; }).join('')}</tbody></table></div></div>`;
     }).join('') : `<div class="vacio"><span class="grande">${fEstado || fPago || q ? 'Nada coincide con los filtros' : 'Nada vence en este período'}</span>${fEstado || fPago || q ? 'Probá sacando algún filtro.' : 'Probá con otro período.'}</div>`;
     $$('#lista tr[data-id]').forEach(tr => tr.onclick = (e) => { if (e.target.closest('[data-copiar]')) return; location.hash = '#/factura/' + tr.dataset.id; });
     $$('#lista [data-copiar]').forEach(b => b.onclick = (e) => { e.stopPropagation(); copiar(b.dataset.copiar); });
@@ -2372,7 +2366,7 @@ async function vistaPagos(el) {
   const bs = $('#b-sync-pagos');
   if (bs) bs.onclick = () => conBoton(bs, async () => { const x = await api('/api/pagos/sincronizar', { method: 'POST' }); toast(x.mensaje); setTimeout(() => { if ($('#b-sync-pagos')) cargar(); }, 18000); });
   $('#b-csv').onclick = () => descargarCsv(`agenda_pagos_${new Date().toISOString().slice(0, 10)}.csv`, [
-    ['Vencimiento', 'CUIT', 'Proveedor', 'Comprobante', 'Estado', 'Propuesta', 'CBU', 'Alias', 'Moneda', 'Total original', 'A pagar en pesos', 'ID app', 'Registro Shares'],
+    ['Vencimiento', esExt() ? 'Identificador fiscal' : 'CUIT', 'Proveedor', 'Comprobante', 'Estado', 'Propuesta', txtBanco(), 'Alias', 'Moneda', 'Total original', esExt() ? 'A pagar' : 'A pagar en pesos', 'ID app', 'Registro Shares'],
     ...(pintar.filas || []).map(f => [f.fecha_vto, f.cuit_emisor, f.razon_social_emisor, `${f.tipo_txt || TIPOS[f.tipo_cbte_arca] || ''} ${nroCbte(f)}`, f.origen === 'shares' ? 'Cargada a mano en Shares' : (ESTADOS[f.estado] || f.estado), f._pago === 'sin' ? '' : (EST_PAGO_F[f._pago] || [''])[0], f.cbu_maestro || f.cbu_factura || '', f.alias_maestro || f.alias_factura || '', f.moneda || 'PES', String(f.total ?? '').replace('.', ','), String(Math.round(f.pesos * 100) / 100).replace('.', ','), f.id || '', f.shares_nro_reg || '']),
   ]);
   await cargar();
@@ -2496,15 +2490,16 @@ async function vistaPropuestas(el) {
     $$('#seg button').forEach(b => b.classList.toggle('on', b.dataset.f === filtro));
     const ls = r.lotes.filter(l => filtro === 'todas' || ['borrador', 'enviado', 'aprobado', 'parcial'].includes(l.estado));
     const esperando = r.lotes.filter(l => l.estado === 'enviado');
-    const aviso = dir && esperando.length ? `<div class="tarea lista-vivo" style="margin-bottom:16px"><div class="panel-titulo"><h2>${esperando.length === 1 ? 'Tenés 1 propuesta esperando' : `Tenés ${esperando.length} propuestas esperando`} tu aprobación</h2><span class="badge b-warn">${$$m(esperando.reduce((a, l) => a + (l.total || 0), 0))}</span></div></div>` : '';
-    $('#lista').innerHTML = aviso + (ls.length ? `<div class="lotes">${ls.map(l => {
+    const monEsp = [...new Set(esperando.map(l => l.moneda_soc || 'PES'))];
+    const aviso = dir && esperando.length ? `<div class="tarea lista-vivo" style="margin-bottom:16px"><div class="panel-titulo"><h2>${esperando.length === 1 ? 'Tenés 1 propuesta esperando' : `Tenés ${esperando.length} propuestas esperando`} tu aprobación</h2><span class="badge b-warn">${monEsp.map(mo => conMoneda(mo, () => $$m(esperando.filter(l => (l.moneda_soc || 'PES') === mo).reduce((a, l) => a + (l.total || 0), 0)))).join(' · ')}</span></div></div>` : '';
+    $('#lista').innerHTML = aviso + (ls.length ? `<div class="lotes">${ls.map(l => conMoneda(l.moneda_soc, () => {
       const por = { gasto: l.t_gasto || 0, inversion: l.t_inversion || 0, materia_prima: l.t_materia_prima || 0 };
       return `<a class="lote-card ${l.estado === 'enviado' ? 'pend' : ''}" href="#/pago/${l.id}">
         <div class="lc-top"><div><b>${esc(l.empresa || fmtCuit(l.cuit_empresa))}</b><small>Pago del ${esc(fechaLarga(l.fecha_pago))} · #${l.id}</small></div>${badgeLote(l.estado)}</div>
         <div class="lc-monto">${$$m(l.total)}<small>${l.n} pago(s)${l.aprobado != null && ['aprobado', 'parcial', 'cerrado'].includes(l.estado) ? ` · aprobado ${$$m(l.aprobado)}` : ''}${l.por_pagar ? ` · <b>${l.por_pagar} por pagar</b>` : ''}</small></div>
         ${barraCategorias(por, l.total)}
         <div class="lc-cats">${Object.keys(CAT_PAGO).map(k => `<span>${dotCat(k)}${esc(nomCat(k))} <b>${$$corto(por[k])}</b></span>`).join('')}</div></a>`;
-    }).join('')}</div>` : `<div class="panel"><div class="vacio"><span class="grande">${dir ? 'No hay nada para aprobar' : 'Todavía no hay propuestas'}</span>${dir ? 'Cuando se te envíe una propuesta, recibirás un aviso por correo.' : 'Seleccioná “Nueva propuesta” para armar la primera.'}</div></div>`);
+    })).join('')}</div>` : `<div class="panel"><div class="vacio"><span class="grande">${dir ? 'No hay nada para aprobar' : 'Todavía no hay propuestas'}</span>${dir ? 'Cuando se te envíe una propuesta, recibirás un aviso por correo.' : 'Seleccioná “Nueva propuesta” para armar la primera.'}</div></div>`);
   };
   $$('#seg button').forEach(b => b.onclick = () => { filtro = b.dataset.f; sessionStorage.setItem('prop_filtro', filtro); pintar(); });
   let oculto = false; try { oculto = !!localStorage.getItem('instalar_oculto'); } catch { /* sin storage */ }
@@ -2539,7 +2534,7 @@ async function vistaPropuestaEditar(el, id) {
   el.innerHTML = `<div class="encabezado"><div><h1>${id ? `Editar propuesta #${id}` : 'Nueva propuesta de pagos'}</h1>
       <p>Solo aparecen facturas <b>cargadas en Shares</b> de la sociedad elegida que no estén en otra propuesta. Vienen tildadas las que vencen hasta la fecha de pago (y sus notas de crédito).</p></div></div>
     <div class="panel panel-pad"><div class="prop-cab">
-      <div class="campo"><label>Sociedad</label>${empresas.length === 1 ? `<div class="campo-fijo">${esc(empresas[0].razon_social)} <span class="mono muted small">${fmtCuit(empresas[0].cuit)}</span></div>` : `<select id="p-emp">${empresas.map(e => `<option value="${esc(e.cuit)}" ${e.cuit === st.empresa ? 'selected' : ''}>${esc(e.razon_social)} (${fmtCuit(e.cuit)})</option>`).join('')}</select>`}</div>
+      <div class="campo"><label>Sociedad</label>${empresas.length === 1 ? `<div class="campo-fijo">${esc(empresas[0].razon_social)}${empresas[0].ext ? '' : ` <span class="mono muted small">${fmtCuit(empresas[0].cuit)}</span>`}</div>` : `<select id="p-emp">${empresas.map(e => `<option value="${esc(e.cuit)}" ${e.cuit === st.empresa ? 'selected' : ''}>${esc(e.razon_social)} (${fmtCuit(e.cuit)})</option>`).join('')}</select>`}</div>
       <div class="campo"><label>Fecha de pago</label><input type="date" id="p-fecha" value="${esc(st.fecha)}"><div class="ayuda">Día fijo: ${dias[cfg.dia_pago] || '—'}. Cambiala si es una excepción.</div></div>
       <div class="campo"><label>Nota para el Director (opcional)</label><input id="p-nota" maxlength="500" value="${esc(st.nota)}" placeholder="Ej.: adelantamos Lácteos por el aumento"></div></div></div>
     <div class="panel"><div class="cola-bar"><label class="campo-buscar">${ICO.search}<input id="q" placeholder="Filtrar por proveedor, CUIT o cuenta" aria-label="Filtrar"></label>
@@ -2589,14 +2584,14 @@ async function vistaPropuestaEditar(el, id) {
         const sub = selN.reduce((a, f) => a + f.importe, 0);
         const todas = selN.length === fs.length;
         return `<tr class="grupo-prov"><td><input type="checkbox" data-prov="${esc(cuit)}" ${todas ? 'checked' : ''} ${selN.length && !todas ? 'data-mixto="1"' : ''} aria-label="Tildar todo el proveedor"></td>
-          <td colspan="3"><div class="prov">${cuad(f0.proveedor)}<div><b>${esc(f0.proveedor)}</b><small class="mono">${fmtCuit(cuit)} · ${f0.cbu ? esc(f0.cbu) : 'sin CBU'}${f0.alias ? ' · ' + esc(f0.alias) : ''}</small></div></div>${f0.alertas?.length ? `<div class="chips" style="margin-top:6px">${chipsAlertas(f0.alertas)}</div>` : ''}</td>
+          <td colspan="3"><div class="prov">${cuad(f0.proveedor)}<div><b>${esc(f0.proveedor)}</b><small class="mono">${fmtCuit(cuit)} · ${f0.cbu ? esc(f0.cbu) : 'sin ' + txtBanco()}${f0.alias ? ' · ' + esc(f0.alias) : ''}</small></div></div>${f0.alertas?.length ? `<div class="chips" style="margin-top:6px">${chipsAlertas(f0.alertas)}</div>` : ''}</td>
           <td class="small muted">${selN.length}/${fs.length}</td><td class="num"><b>${selN.length ? $$m(sub) : '—'}</b></td></tr>
           ${fs.map(f => `<tr class="${st.sel.has(f.factura_id) ? '' : 'apagada'}"><td><input type="checkbox" data-fid="${f.factura_id}" ${st.sel.has(f.factura_id) ? 'checked' : ''} aria-label="Incluir"></td>
             <td>${f.origen === 'shares' ? `<span class="mono">${esc(f.comprobante)}</span> <span class="badge b-recibida" title="Cargada a mano en Shares: no pasó por la app (sin PDF)">Cargada a mano en Shares</span>` : `<a href="#/factura/${f.factura_id}" target="_blank" class="mono">${esc(f.comprobante)}</a>`}${f.es_nc ? ' <span class="badge b-acc">NC</span>' : ''}<small class="sub-celda">Emitida ${fmtF(f.fecha_emision)}${f.shares_ref ? ' · Shares ' + esc(f.shares_ref) : ''}</small></td>
             <td class="mono ${f.vencida ? 'txt-neg' : ''}">${fmtF(f.fecha_vto)}</td>
             <td class="small">${f.cuenta ? `<span class="mono">${esc(f.cuenta)}</span> ${esc(f.cuenta_den || '')}` : '<span class="muted">sin cuenta</span>'}</td>
             <td>${catSel(st.sel.get(f.factura_id) || f.categoria, `data-cat="${f.factura_id}"`)}</td>
-            <td class="num"><b class="${f.importe < 0 ? 'txt-neg' : ''}">${$$m(f.importe)}</b>${f.moneda !== 'PES' ? `<small class="sub-celda">${esc(f.moneda)} ${fmtNum.format(f.importe_original)} × ${fmtNum.format(f.cotizacion)}</small>` : ''}</td></tr>`).join('')}`;
+            <td class="num"><b class="${f.importe < 0 ? 'txt-neg' : ''}">${$$m(f.importe)}</b>${!esMonLocal(f.moneda) ? `<small class="sub-celda">${esc(f.moneda)} ${fmtNum.format(f.importe_original)} × ${fmtNum.format(f.cotizacion)}</small>` : ''}</td></tr>`).join('')}`;
       }).join('') || '<tr><td colspan="6" class="muted">Nada coincide con el filtro.</td></tr>'}</tbody></table></div>`;
     $$('[data-mixto]', $('#cand')).forEach(c => { c.indeterminate = true; });
     $$('[data-fid]', $('#cand')).forEach(c => c.onchange = () => {
@@ -2615,7 +2610,7 @@ async function vistaPropuestaEditar(el, id) {
     });
   };
   const pintarManuales = () => {
-    $('#manuales').innerHTML = (st.manuales.length ? `<div class="tabla-wrap"><table><thead><tr><th>Proveedor / beneficiario</th><th>CUIT</th><th>Motivo</th><th>Categoría</th><th>CBU</th><th class="num">Importe $</th><th></th></tr></thead><tbody>
+    $('#manuales').innerHTML = (st.manuales.length ? `<div class="tabla-wrap"><table><thead><tr><th>Proveedor / beneficiario</th><th>${esExt() ? 'Id. fiscal' : 'CUIT'}</th><th>Motivo</th><th>Categoría</th><th>${txtBanco()}</th><th class="num">Importe ${esc(S.simbolo || '$')}</th><th></th></tr></thead><tbody>
       ${st.manuales.map((m, i) => `<tr><td><input data-m="${i}" data-k="proveedor" value="${esc(m.proveedor)}" placeholder="Ej.: ARCA"></td>
         <td><input data-m="${i}" data-k="cuit_proveedor" class="mono" value="${esc(m.cuit_proveedor)}" placeholder="opcional" style="width:130px"></td>
         <td><input data-m="${i}" data-k="concepto" value="${esc(m.concepto)}" placeholder="Ej.: Plan de pagos cuota 3"></td>
@@ -2677,8 +2672,10 @@ async function vistaPropuestaEditar(el, id) {
 
 // ---- Detalle de una propuesta (y aprobación del Director) ----
 async function vistaLote(el, id) {
-  const [d, hist] = await Promise.all([api('/api/pagos/lotes/' + id), (esDirector() || puede('admin')) ? api('/api/pagos/analisis?meses=6').catch(() => null) : null]);
+  const d = await api('/api/pagos/lotes/' + id);
   const L = d.lote, R = d.resumen;
+  ponerMoneda(L.moneda || 'PES');
+  const hist = (esDirector() || puede('admin')) ? await api('/api/pagos/analisis?meses=6&soc=' + encodeURIComponent(L.sociedad_ext ? L.cuit_empresa : 'ARGENTINA')).catch(() => null) : null;
   const aprobando = d.puede.resolver;
   const porCat = {};
   for (const it of d.items) (porCat[it.categoria] = porCat[it.categoria] || []).push(it);
@@ -2704,7 +2701,7 @@ async function vistaLote(el, id) {
         ${it.alertas?.length || decision || pagado ? `<div class="chips">${chipsAlertas(it.alertas)}${decision}${pagado}</div>` : ''}
         ${it.comentario ? `<div class="small con-ico fl-com">${ICO.chat}${esc(it.comentario)}</div>` : ''}
         ${aprobando ? `<input class="ip-coment" data-com="${it.id}" placeholder="Por qué no lo aprobás (obligatorio)" value="${esc(ap.coment[it.id] || '')}" ${sel ? 'hidden' : ''}>` : ''}</div>
-      <div class="fl-monto ${it.importe < 0 ? 'txt-neg' : ''}">${$$m(it.importe)}${it.moneda && it.moneda !== 'PES' ? `<small>${esc(it.moneda)} ${fmtNum.format(it.importe_original)}</small>` : ''}</div></div>`;
+      <div class="fl-monto ${it.importe < 0 ? 'txt-neg' : ''}">${$$m(it.importe)}${!esMonLocal(it.moneda) ? `<small>${esc(it.moneda)} ${fmtNum.format(it.importe_original)}</small>` : ''}</div></div>`;
   };
   // Facturas agrupadas por proveedor
   const gruposDe = (its) => {
@@ -2877,7 +2874,7 @@ async function vistaLote(el, id) {
   b('#b-del', async () => { if (!await confirmar('¿Borrar este borrador?')) return; await api(`/api/pagos/lotes/${L.id}`, { method: 'DELETE' }); toast('Borrador eliminado'); location.hash = '#/propuestas'; });
   const csv = $('#b-csv', el);
   if (csv) csv.onclick = () => descargarCsv(`pagos_aprobados_${L.id}_${L.fecha_pago}.csv`, [
-    ['Propuesta', 'Sociedad', 'Fecha de pago', 'Categoría', 'CUIT', 'Proveedor', 'Concepto', 'Vencimiento', 'CBU', 'Alias', 'Importe $', 'Moneda', 'Importe original', 'Estado', 'Medio previsto', 'Detalle medio', 'Pagado', 'Medio', 'Referencia', 'Factura ID'],
+    ['Propuesta', 'Sociedad', 'Fecha de pago', 'Categoría', L.sociedad_ext ? 'Identificador fiscal' : 'CUIT', 'Proveedor', 'Concepto', 'Vencimiento', L.cuenta_banco || 'CBU', 'Alias', 'Importe ' + (S.simbolo || '$'), 'Moneda', 'Importe original', 'Estado', 'Medio previsto', 'Detalle medio', 'Pagado', 'Medio', 'Referencia', 'Factura ID'],
     ...d.items.filter(i => i.decision === 'aprobado').map(i => [L.id, L.empresa || L.cuit_empresa, L.fecha_pago, nomCat(i.categoria), i.cuit_proveedor || '', i.proveedor, i.concepto || '', i.fecha_vto || '', i.cbu || '', i.alias || '',
       String(i.importe).replace('.', ','), i.moneda || 'PES', String(i.importe_original ?? '').replace('.', ','), i.pagado_at ? 'Pagado' : 'Por pagar', i.medio_previsto || '', i.medio_detalle || '', i.pagado_at || '', i.pago_medio || '', i.pago_ref || '', i.factura_id || '']),
   ]);
@@ -3377,21 +3374,54 @@ const nroExt = (f) => f.numero_original || (f.numero != null ? `${String(f.pto_v
 const monExt = (v, mon) => v == null || v === '' ? '—' : (mon ? esc(mon) + ' ' : '') + fmtNum.format(Number(v) || 0);
 const PADRON_TXT = { sin_armar: 'Todavía no se armó', pendiente: 'Por empezar a armarse', corriendo: 'Armándose', completando: 'Terminando de armarse', completo: 'Completo' };
 
-// ---- Selector de sociedad (arriba, solo si tiene más de una) ----
+// ---- Moneda y datos bancarios según la sociedad ----
+const MONEDA_REG = { ITA: 'EUR', ESP: 'EUR', U: 'UYU', USA: 'USD', CL: 'CLP', PY: 'PYG', MAR: 'MAD' };
+const SIMBOLO = { PES: '$', EUR: '€', USD: 'US$', UYU: '$U', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
+const regionDeSigla = (s) => String(s || '').toUpperCase().replace(/\d+$/, '');
+const monedaSoc = (sigla) => !sigla || sigla === 'ARGENTINA' ? 'PES' : (MONEDA_REG[regionDeSigla(sigla)] || 'PES');
+function ponerMoneda(mon) { S.monLoc = mon || 'PES'; S.simbolo = SIMBOLO[S.monLoc] || S.monLoc; }
+function conMoneda(mon, fn) { const a = [S.monLoc, S.simbolo]; ponerMoneda(mon || 'PES'); try { return fn(); } finally { S.monLoc = a[0]; S.simbolo = a[1]; } }
+const esMonLocal = (m) => !m || m === 'PES' || m === (S.monLoc || 'PES');
+const txtBanco = () => (S.monLoc && S.monLoc !== 'PES') ? 'IBAN' : 'CBU';
+
+// ---- Selector de sociedad (arriba, solo si tiene más de una): botón verde y lista agrupada por país ----
+const GRUPO_REG = { ITA: 'Europa', ESP: 'Europa', U: 'Uruguay', USA: 'Estados Unidos', CL: 'Chile', PY: 'Paraguay', MAR: 'Marruecos' };
+const PAIS_REG = { ITA: 'Italia', ESP: 'España', U: 'Uruguay', USA: 'Estados Unidos', CL: 'Chile', PY: 'Paraguay', MAR: 'Marruecos' };
+const paisDeSoc = (s) => s.sigla === 'ARGENTINA' ? 'Argentina' : (PAIS_REG[regionDeSigla(s.region || s.sigla)] || '');
 function selectorSoc() {
   if (!S.socs || S.socs.length < 2) return '';
-  return `<label class="soc-sel" title="Sociedad con la que trabajás"><span>Sociedad</span><select id="soc-sel" aria-label="Sociedad">${S.socs.map(s => `<option value="${esc(s.sigla)}" ${s.sigla === S.soc ? 'selected' : ''}>${esc(s.nombre)}${s.sigla !== 'ARGENTINA' ? ' · ' + esc(s.sigla) : ''}</option>`).join('')}</select></label>`;
+  const act = socActual();
+  const grupos = [];
+  for (const s of S.socs) {
+    const g = s.sigla === 'ARGENTINA' ? 'Argentina' : (GRUPO_REG[regionDeSigla(s.region || s.sigla)] || 'Otras');
+    let x = grupos.find(y => y.g === g); if (!x) grupos.push(x = { g, items: [] }); x.items.push(s);
+  }
+  return `<div class="soc-sel" id="soc-sel"><button type="button" class="soc-btn" aria-haspopup="listbox" aria-expanded="false" title="Sociedad con la que trabajás">
+      <span class="soc-ic">${act.sigla === 'ARGENTINA' ? ICO.store : ICO.building}</span><span class="soc-nom">${esc(act.nombre)}</span><span class="soc-ch">${ICO.chev}</span></button>
+    <div class="soc-pan" role="listbox" hidden>${grupos.map(g => `<div class="soc-g">${esc(g.g)}</div>${g.items.map(s => `<button type="button" class="soc-op ${s.sigla === S.soc ? 'sel' : ''}" role="option" aria-selected="${s.sigla === S.soc}" data-soc="${esc(s.sigla)}">
+        <span class="soc-av">${s.sigla === 'ARGENTINA' ? ICO.store : ICO.building}</span><span class="soc-t">${esc(s.nombre)}<small>${s.sigla === 'ARGENTINA' ? 'Todas las empresas de Argentina' : esc(paisDeSoc(s))}</small></span><span class="soc-ok">${ICO.check}</span></button>`).join('')}`).join('')}</div></div>`;
 }
 function elegirSoc(sigla) {
   S.soc = sigla;
   try { localStorage.setItem('facturas_soc', sigla); } catch { /* sin storage */ }
-  S.cnt = null; S.cuentasExt = null;
-  location.hash = esExt() ? '#/x/inicio' : '#/tablero';
-  router();
+  S.cnt = null; S.cuentasExt = null; S.cuentas = null;
+  const destino = esDirector() ? '#/propuestas' : (esExt() ? '#/x/inicio' : '#/tablero');
+  if (location.hash === destino) router(); else location.hash = destino;
 }
 function conectarSelector() {
-  const s = $('#soc-sel');
-  if (s) s.onchange = () => elegirSoc(s.value);
+  const w = $('#soc-sel');
+  if (!w) return;
+  const btn = $('.soc-btn', w), pan = $('.soc-pan', w);
+  const cerrar = () => { pan.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', fuera, true); document.removeEventListener('keydown', tecla, true); };
+  const fuera = (e) => { if (!w.contains(e.target)) cerrar(); };
+  const tecla = (e) => { if (e.key === 'Escape') { cerrar(); btn.focus(); } };
+  btn.onclick = () => {
+    if (!pan.hidden) return cerrar();
+    pan.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('mousedown', fuera, true); document.addEventListener('keydown', tecla, true);
+    ($('.soc-op.sel', pan) || $('.soc-op', pan))?.focus();
+  };
+  $$('.soc-op', pan).forEach(o => o.onclick = () => { cerrar(); if (o.dataset.soc !== S.soc) elegirSoc(o.dataset.soc); });
 }
 
 const RUTAS_EXT = [
@@ -3399,6 +3429,16 @@ const RUTAS_EXT = [
   { re: /^#\/x\/facturas$/, v: vistaExtFacturas, nav: 'x/facturas', miga: 'Trabajo / <b>Facturas</b>' },
   { re: /^#\/x\/factura\/(\d+)$/, v: vistaExtFactura, nav: 'x/facturas', miga: 'Trabajo / <b>Factura</b>' },
   { re: /^#\/x\/proveedores$/, v: vistaExtProveedores, nav: 'x/proveedores', miga: 'Datos / <b>Proveedores</b>' },
+  // Pagos y análisis: las mismas pantallas que Argentina, con los datos de la sociedad elegida
+  { re: /^#\/pagos$/, v: vistaPagos, nav: 'pagos', miga: 'Trabajo / <b>Agenda de pagos</b>' },
+  { re: /^#\/propuestas$/, v: vistaPropuestas, nav: 'propuestas', miga: 'Pagos / <b>Propuestas</b>' },
+  { re: /^#\/propuesta\/nueva$/, v: vistaPropuestaEditar, nav: 'propuestas', miga: 'Pagos / <b>Nueva propuesta</b>' },
+  { re: /^#\/propuesta\/(\d+)\/editar$/, v: vistaPropuestaEditar, nav: 'propuestas', miga: 'Pagos / <b>Editar propuesta</b>' },
+  { re: /^#\/pago\/(\d+)$/, v: vistaLote, nav: 'propuestas', miga: 'Pagos / <b>Propuesta</b>' },
+  { re: /^#\/analisis-pagos$/, v: vistaAnalisisPagos, nav: 'analisis-pagos', miga: 'Pagos / <b>Análisis de pagos</b>' },
+  { re: /^#\/pagos-ajustes$/, v: vistaAjustesPagos, nav: 'propuestas', miga: 'Pagos / <b>Ajustes</b>' },
+  { re: /^#\/analisis$/, v: vistaAnalisis, nav: 'analisis', miga: 'Datos / <b>Análisis de compras</b>' },
+  { re: /^#\/guia$/, v: vistaGuia, nav: 'guia', miga: '<b>Guía de uso</b>' },
   { re: /^#\/cuenta$/, v: vistaMiCuenta, nav: '', miga: '<b>Mi cuenta</b>' },
 ];
 function shellExt(ruta) {
@@ -3408,32 +3448,45 @@ function shellExt(ruta) {
   return `<div class="app">
     <aside class="side">
       <a class="brand" href="#/x/inicio"><img src="logo-negro.png" alt="Lucciano's"><span>Facturas de proveedores</span></a>
-      <div class="soc-lado"><small>Sociedad</small><b>${esc(soc.nombre)}</b><span class="mono">${esc(soc.sigla)}</span></div>
+      <div class="soc-lado"><small>Sociedad</small><b>${esc(soc.nombre)}</b><span>${esc(paisDeSoc(soc))} · ${esc(S.monLoc || '')}</span></div>
       <nav class="nav" aria-label="Secciones">
+        ${esDirector() ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
         ${it('x/inicio', 'home', 'Inicio')}
         <div class="grp-t">Trabajo</div>
         ${it('x/facturas', 'doc', 'Facturas', '<span class="cnt hot" data-cnt="xrevisar"></span>')}
+        ${it('pagos', 'calendar', 'Agenda de pagos')}
+        ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas de pago', '<span class="cnt" data-cnt="pagos"></span>') : ''}
+        ${puede('admin') ? it('analisis-pagos', 'chart', 'Análisis de pagos') : ''}
         <div class="grp-t">Datos</div>
         ${it('x/proveedores', 'users', 'Proveedores')}
+        ${it('analisis', 'chart', 'Análisis de compras')}`}
       </nav>
       <div class="me"><a class="av" href="#/cuenta" title="Mi cuenta">${esc(iniciales(S.user.nombre))}</a>
         <a class="who" href="#/cuenta"><b>${esc(S.user.nombre)}</b><small>${esc(rol)}</small></a>
         <div class="ibtns"><button class="ibtn" id="b-tema" title="Claro / oscuro" aria-label="Cambiar tema">${temaActual() === 'dark' ? ICO.sun : ICO.moon}</button><a class="ibtn" href="${PORTAL}" title="Volver al portal" aria-label="Volver al portal">${svgI('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')}</a></div></div>
     </aside>
     <div style="min-width:0">
-      <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${esc(soc.nombre)} / ${ruta.miga}</div><span style="flex:1"></span>
+      <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div><span style="flex:1"></span>
         ${selectorSoc()}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
       <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
     </div></div>
-    <nav class="mnav" aria-label="Secciones">
+    <nav class="mnav" aria-label="Secciones">${esDirector() ? `
+      <a href="#/propuestas" class="${a === 'propuestas' ? 'activo' : ''}">${ICO.coin}Aprobar<span class="cnt hot" data-cnt="pagos"></span></a>
+      <a href="#/analisis-pagos" class="${a === 'analisis-pagos' ? 'activo' : ''}">${ICO.chart}Análisis</a>
+      <a href="#/guia" class="${a === 'guia' ? 'activo' : ''}">${ICO.book}Ayuda</a>` : `
       <a href="#/x/inicio" class="${a === 'x/inicio' ? 'activo' : ''}">${ICO.home}Inicio</a>
       <a href="#/x/facturas" class="${a === 'x/facturas' ? 'activo' : ''}">${ICO.doc}Facturas<span class="cnt hot" data-cnt="xrevisar"></span></a>
-      <a href="#/x/proveedores" class="${a === 'x/proveedores' ? 'activo' : ''}">${ICO.users}Proveed.</a>
+      <a href="#/pagos" class="${a === 'pagos' ? 'activo' : ''}">${ICO.calendar}Pagos</a>
+      <a href="#/x/proveedores" class="${a === 'x/proveedores' ? 'activo' : ''}">${ICO.users}Proveed.</a>`}
     </nav>`;
 }
 async function routerExt(h) {
+  // Links de pagos o análisis a una factura: en una sociedad de afuera se abre su pantalla
+  const mf = h.match(/^#\/factura\/(\d+)$/);
+  if (mf) { location.replace('#/x/factura/' + mf[1]); return; }
+  if (esDirector() && !/^#\/(propuestas|pago\/\d+|analisis-pagos|guia|cuenta)$/.test(h)) { location.replace('#/propuestas'); return; }
   const r = RUTAS_EXT.find(x => x.re.test(h));
-  if (!r) { location.replace('#/x/inicio'); return; }
+  if (!r) { const ir = esDirector() ? '#/propuestas' : '#/x/inicio'; location.replace(ir); return routerExt(ir); }
   const m = h.match(r.re) || [];
   $('#app').innerHTML = shellExt(r);
   $('#b-actualizar').onclick = actualizar;
@@ -3447,8 +3500,10 @@ async function routerExt(h) {
 }
 async function contadoresExt(t = null) {
   try {
+    if (esDirector()) { const rp = await api('/api/pagos/resumen'); return pintarContadores({ pagos: rp.esperando || 0 }); }
     t = t || await api('/api/ext/tablero?pais=' + S.soc);
-    pintarContadores({ xrevisar: t.por_estado?.ext_revisar?.n || 0 });
+    const rp = puede('aprobador') ? await api('/api/pagos/resumen').catch(() => ({})) : {};
+    pintarContadores({ xrevisar: t.por_estado?.ext_revisar?.n || 0, pagos: rp.por_pagar || 0 });
   } catch { /* no es crítico */ }
 }
 async function cuentasExtF(forzar = false) {
@@ -3776,7 +3831,7 @@ async function vistaExtProveedores(el) {
     <div class="panel panel-pad" id="pad-estado" style="margin-bottom:14px"></div>
     <div class="panel"><div class="filtros"><div class="campo ancho"><label for="q">Buscar</label><input id="q" placeholder="Nombre, identificador fiscal o N.º de Shares"></div>
       ${S.user.rol !== 'consulta' ? `<div class="campo"><label for="num">Agregar por N.º de Shares</label><input id="num" inputmode="numeric" placeholder="Ej. 17"></div>` : ''}</div>
-      <div class="tabla-wrap"><table><thead><tr><th>N.º Shares</th><th>Razón social</th><th>Identificador fiscal</th><th>Cómo se sumó</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+      <div class="tabla-wrap"><table><thead><tr><th>N.º Shares</th><th>Razón social</th><th>Identificador fiscal</th><th>IBAN para pagar</th><th>Cómo se sumó</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   const cargar = async () => {
     const q = $('#q').value.trim();
     const r = await api(`/api/ext/proveedores?pais=${S.soc}&limite=300${q ? '&q=' + encodeURIComponent(q) : ''}`);
@@ -3784,8 +3839,17 @@ async function vistaExtProveedores(el) {
     $('#pad-estado').innerHTML = `<p style="margin:0"><b>${p.proveedores || 0}</b> proveedores · <span class="badge ${p.estado === 'completo' ? 'b-ok' : 'b-aviso'}">${esc(PADRON_TXT[p.estado] || p.estado)}</span>
       ${p.estado && p.estado !== 'completo' && p.estado !== 'sin_armar' ? ` <span class="muted small">· va por el N.º ${p.proximo_id}; sigue solo cada 5 minutos</span>` : ''}${p.terminado_at ? ` <span class="muted small">· última vez ${fmtFH(p.terminado_at)}</span>` : ''}</p>
       ${p.error ? `<p class="small txt-warn" style="margin:6px 0 0">Último aviso: ${esc(p.error)}</p>` : ''}`;
-    $('#tb').innerHTML = r.proveedores.length ? r.proveedores.map(x => `<tr><td class="mono">${x.id}</td><td><b>${esc(x.razon_social)}</b></td><td class="mono">${esc(x.nif || '—')}</td><td class="small muted">${esc({ padron: 'Recorrido del padrón', impagas: 'Por sus facturas impagas', manual: 'Agregado a mano' }[x.origen] || x.origen || '')}</td></tr>`).join('')
-      : `<tr><td colspan="4" class="vacio">${q ? 'Sin resultados.' : 'Todavía no hay proveedores: el padrón se está armando.'}</td></tr>`;
+    $('#tb').innerHTML = r.proveedores.length ? r.proveedores.map(x => `<tr><td class="mono">${x.id}</td><td><b>${esc(x.razon_social)}</b></td><td class="mono">${esc(x.nif || '—')}</td>
+      <td>${x.iban ? `<span class="mono">${esc(x.iban)}</span> <button class="btn-link" data-copiar="${esc(x.iban)}">copiar</button>` : '<span class="muted small">sin cargar</span>'}${puede('aprobador') ? ` <button class="btn-link" data-iban="${x.id}">${x.iban ? 'cambiar' : 'cargar'}</button>` : ''}</td>
+      <td class="small muted">${esc({ padron: 'Recorrido del padrón', impagas: 'Por sus facturas impagas', manual: 'Agregado a mano' }[x.origen] || x.origen || '')}</td></tr>`).join('')
+      : `<tr><td colspan="5" class="vacio">${q ? 'Sin resultados.' : 'Todavía no hay proveedores: el padrón se está armando.'}</td></tr>`;
+    $$('#tb [data-copiar]').forEach(b => b.onclick = () => copiar(b.dataset.copiar));
+    $$('#tb [data-iban]').forEach(b => b.onclick = async () => {
+      const p = r.proveedores.find(y => String(y.id) === b.dataset.iban);
+      const v = await pedirTexto({ titulo: 'IBAN de ' + p.razon_social, ayuda: 'Se usa en las propuestas de pago. Si alguien lo cambia, la próxima propuesta lo marca para revisar.', etiqueta: 'IBAN o cuenta', boton: 'Guardar', minimo: 0, valor: p.iban || '' });
+      if (v === null) return;
+      await conBoton(b, async () => { await api('/api/ext/proveedores/' + p.id, { method: 'PUT', body: { pais: S.soc, iban: v } }); toast('IBAN guardado'); cargar(); });
+    });
   };
   let deb;
   $('#q').oninput = () => { clearTimeout(deb); deb = setTimeout(cargar, 300); };
