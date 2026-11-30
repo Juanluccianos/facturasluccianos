@@ -617,6 +617,14 @@ function pintarContadores(c) { $$('[data-cnt]').forEach(x => { const n = c[x.dat
 async function router() {
   if (!S.token) return vistaLogin();
   if (S.pdfUrl) { URL.revokeObjectURL(S.pdfUrl); S.pdfUrl = null; S.pdfBytes = null; }
+  // Links del portal con la sociedad (#/soc/<SIGLA>/<ruta>): se elige esa sociedad y se abre la ruta
+  const ms = (location.hash || '').match(/^#\/soc\/([A-Z0-9]+)(\/.*)?$/);
+  if (ms) {
+    const sg = ms[1], tiene = (S.socs || []).some(s => s.sigla === sg);
+    if (tiene && sg !== S.soc) { S.soc = sg; S.cnt = null; S.cuentas = null; S.cuentasExt = null; try { localStorage.setItem('facturas_soc', sg); } catch { /* sin storage */ } }
+    location.replace('#' + (tiene && ms[2] ? ms[2] : (esExt() ? '/x/inicio' : '/tablero')));
+    return;
+  }
   // Multi-país: la moneda de los importes es la de la sociedad elegida; con una de afuera se usan las pantallas #/x/...
   ponerMoneda(monedaSoc(S.soc));
   if (esExt()) return routerExt(location.hash || '#/x/inicio');   // lo que no es de afuera (ej. #/tablero) vuelve al Inicio de la sociedad
@@ -3083,6 +3091,7 @@ const PASOS_GUIA = [
 ];
 async function vistaGuia(el) {
   if (esDirector()) return guiaDirector(el);
+  if (esExt()) return guiaExt(el);   // sociedades de afuera: su propia guía (sin ARCA ni CUIT)
   const grupos = Object.entries(GRUPOS).filter(([k]) => k !== 'lectura').sort((a, b) => a[1].orden - b[1].orden);
   el.innerHTML = `<div class="encabezado"><div><h1>Guía de uso</h1><p>Funcionamiento del sistema, significado de cada motivo y atajos de teclado.</p></div>
     <div class="acciones"><button class="btn" id="b-bienv">${ICO.sparkle}Ver la bienvenida otra vez</button></div></div>
@@ -3684,6 +3693,42 @@ async function vistaExtFacturas(el, modo = 'todas') {
     S.cnt = null; cargar(); contadoresExt();
   };
   await cargar();
+}
+
+// ---- Guía de uso para las sociedades de afuera (Blas, Belu): sin ARCA ni CUIT ----
+const PASOS_GUIA_EXT = [
+  ['upload', 'Se sube el PDF', 'Desde “Subir factura” (o arrastrándolo). Queda guardado en Drive y entra a la fila de lectura. No hace falta esperar con la pantalla abierta.'],
+  ['sparkle', 'La IA lo lee', 'En unos minutos lee proveedor, identificador fiscal (partita IVA, NIF, RUT, EIN), número, fechas, IVA por alícuota, total y, si figura, el IBAN. Funciona con facturas en italiano, español o inglés.'],
+  ['users', 'Se reconoce al proveedor', 'Por su identificador fiscal, con la lista de proveedores de Shares de la sociedad (se arma sola). Si no aparece, se elige de la lista o se pone su número de Shares.'],
+  ['shield', 'Controles', 'Que los importes cierren, que tenga cuenta, que no esté repetida en la app ni ya cargada en Shares. Si algo falta, queda en “Para revisar” con el motivo.'],
+  ['send', 'Se envía a Shares', 'Un aprobador la manda desde la factura o todas juntas desde “Enviar a Shares”. Antes de cada envío se controla en vivo que no esté ya cargada.'],
+  ['coin', 'Se paga', 'Desde “Propuestas de pago”: se arma la propuesta de la sociedad con su fecha de pago y la aprueba Daniel. Cuando Shares la da por pagada, se marca sola.'],
+];
+async function guiaExt(el) {
+  const soc = socActual();
+  el.innerHTML = `<div class="encabezado"><div><h1>Guía de uso</h1><p>Cómo funciona Facturas para ${esc(soc.nombre)} y las otras sociedades de afuera.</p></div></div>
+    <div class="panel"><div class="panel-titulo"><h2>El recorrido de una factura</h2></div>
+      <ol class="pasos-guia">${PASOS_GUIA_EXT.map(([ic, t, d], i) => `<li><span class="num-paso">${ICO[ic] || ICO.doc}<b>${i + 1}</b></span><div><div class="t">${esc(t)}</div><p>${esc(d)}</p></div></li>`).join('')}</ol></div>
+    <div class="dos" style="margin-top:16px">
+      <div class="panel"><div class="panel-titulo"><h2>Cómo revisar una factura</h2></div><div class="panel-pad guia-txt">
+        <p><b>1. Mirá el recuadro de arriba.</b> Dice qué falta. Lo más común la primera vez: elegir el proveedor o confirmar la cuenta.</p>
+        <p><b>2. Compará con el PDF</b> (a la izquierda) y corregí lo que haga falta. Debajo de los importes se indica si cierran con el total.</p>
+        <p><b>3. Tocá “Guardar y controlar”.</b> Si pasa todos los controles queda “Lista para Shares”. Con “Anterior / Siguiente” pasás a la próxima de la lista.</p>
+        <p><b>Número de la factura:</b> Shares lo pide como en Argentina (punto de venta y número). Si la factura dice 123/2026, va serie 2026 y número 123.</p>
+        <p><b>¿No corresponde?</b> “Rechazar” la saca del circuito con un motivo (queda registrada y se puede reabrir).</p></div></div>
+      <div class="panel"><div class="panel-titulo"><h2>Qué significa cada motivo</h2></div><div class="panel-pad guia-txt">
+        <p><b>Proveedor sin identificar:</b> no está en la lista de Shares de la sociedad con ese identificador. Elegilo o poné su número de Shares; si no existe, hay que darlo de alta en Shares.</p>
+        <p><b>Falta la cuenta:</b> elegí la cuenta contable. Después la app usa la que más usa ese proveedor en Shares.</p>
+        <p><b>No cuadra:</b> los importes no suman el total. Revisalos contra el PDF.</p>
+        <p><b>Ya está en Shares / Duplicada:</b> ya se cargó antes. Rechazala.</p>
+        <p><b>IVA o retención pendiente de Shares:</b> IVA reducido (10%, 5%, 4%), ritenuta, IRPF o sconto. Falta que Shares confirme cómo se informan: queda frenada hasta que respondan, no se pierde.</p></div></div>
+    </div>
+    <div class="panel panel-pad guia-txt" style="margin-top:16px">
+      <p><b>Sociedad:</b> arriba a la derecha elegís con qué sociedad trabajás. Todo lo que ves y cargás es de esa sociedad, en su moneda.</p>
+      <p><b>Pagos:</b> en la agenda y las propuestas se usa el <b>IBAN</b> del proveedor: lo lee la IA de la factura o se carga a mano en Proveedores. Si no coinciden, la propuesta lo marca.</p>
+      <p><b>Buscar:</b> <kbd>Ctrl</kbd> <kbd>K</kbd> desde cualquier pantalla. Un número abre esa factura (ej. 14).</p>
+      <p><b>¿Dudas?</b> Escribile a Juan (contabilidad@luccianos.com.ar).</p>
+    </div>`;
 }
 
 // ---- Configuración de la sociedad (mismas pestañas que Argentina: Salud, Cuentas, Gasto en IA, Auditoría) ----
