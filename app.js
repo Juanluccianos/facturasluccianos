@@ -2990,7 +2990,7 @@ async function vistaAnalisis(el) {
   const mesHoy = new Date().toLocaleDateString('sv-SE').slice(0, 7);
   let desde = sessionStorage.getItem('an_desde') || mesHoy, hasta = sessionStorage.getItem('an_hasta') || mesHoy;
   let vista = sessionStorage.getItem('an_vista') || 'cuenta', soloOk = sessionStorage.getItem('an_solo') === 'ok', medida = sessionStorage.getItem('an_medida') || 'neto';
-  el.innerHTML = `<div class="encabezado"><div><h1>Análisis de compras</h1><p>Compras según las facturas recibidas en el sistema, en pesos. Las notas de crédito restan.</p></div>
+  el.innerHTML = `<div class="encabezado"><div><h1>Análisis de compras</h1><p>Compras según las facturas recibidas en el sistema, en ${esc(nombreMoneda())}. Las notas de crédito restan.</p></div>
     <div class="acciones"><button class="btn" id="b-csv">${ICO.doc}Exportar CSV</button></div></div>
     <div class="panel"><div class="filtros">
       <div class="campo"><label for="an-d">Desde</label><input type="month" id="an-d" value="${desde}"></div>
@@ -3028,7 +3028,7 @@ async function vistaAnalisis(el) {
         <div class="kpi"><div class="et">Promedio mensual</div><div class="val">${$$corto(tot / nMeses)}</div><div class="sub">${nMeses} mes(es)</div></div>
         <div class="kpi ${sinCuenta.length ? 'alerta' : ''}"><div class="et">Sin cuenta asignada</div><div class="val">${$$corto(sinCuentaT)}</div><div class="sub">${sinCuenta.length} comprobante(s) por revisar</div></div>
       </div>
-      <div class="panel"><div class="panel-titulo"><h2>Evolución mensual</h2><span class="ayuda">${medida === 'neto' ? 'neto' : 'con IVA'} · en pesos</span></div>
+      <div class="panel"><div class="panel-titulo"><h2>Evolución mensual</h2><span class="ayuda">${medida === 'neto' ? 'neto' : 'con IVA'} · en ${esc(nombreMoneda())}</span></div>
         <div class="panel-pad">${barras(meses.map(m => ({ et: fmtMes(m), v: porMes[m] || 0, sub: fmtMes(m, true), act: m >= desde && m <= hasta })))}</div></div>
       <div class="panel"><div class="panel-titulo"><div class="seg" style="margin:0" id="an-v">${[['cuenta', 'Por cuenta'], ['proveedor', 'Por proveedor'], ['local', 'Por local']].map(([k, t]) => `<button data-v="${k}" class="${vista === k ? 'on' : ''}">${t}</button>`).join('')}</div>
         <span class="ayuda">${vista === 'local' ? 'el local surge del detalle de la factura' : vista === 'proveedor' ? 'seleccioná uno para ver su ficha' : ''}</span></div>
@@ -3382,6 +3382,7 @@ const monedaSoc = (sigla) => !sigla || sigla === 'ARGENTINA' ? 'PES' : (MONEDA_R
 function ponerMoneda(mon) { S.monLoc = mon || 'PES'; S.simbolo = SIMBOLO[S.monLoc] || S.monLoc; }
 function conMoneda(mon, fn) { const a = [S.monLoc, S.simbolo]; ponerMoneda(mon || 'PES'); try { return fn(); } finally { S.monLoc = a[0]; S.simbolo = a[1]; } }
 const esMonLocal = (m) => !m || m === 'PES' || m === (S.monLoc || 'PES');
+const nombreMoneda = () => ({ PES: 'pesos', EUR: 'euros', USD: 'dólares', UYU: 'pesos uruguayos', CLP: 'pesos chilenos', PYG: 'guaraníes', MAD: 'dírhams' }[S.monLoc || 'PES'] || S.monLoc);
 const txtBanco = () => (S.monLoc && S.monLoc !== 'PES') ? 'IBAN' : 'CBU';
 
 // ---- Selector de sociedad (arriba, solo si tiene más de una): botón verde y lista agrupada por país ----
@@ -3702,16 +3703,24 @@ async function vistaExtConfig(el) {
 async function extCfgSalud(el) {
   const s = await api('/api/ext/salud?pais=' + S.soc);
   const p = s.padron || {}, im = s.impagas;
-  const fila = (ok, t, det, extra = '') => `<tr><td>${ok ? '<span class="badge b-ok">OK</span>' : '<span class="badge b-normal">Falta</span>'}</td><td><b>${t}</b><div class="small muted">${det}</div></td><td class="acciones">${extra}</td></tr>`;
+  // Misma tabla que la Salud de Argentina: estado · qué es · botón (la celda del botón es una celda común)
+  const fila = (ok, t, det, extra = '', err = '') => `<tr><td>${ok ? '<span class="badge b-ok">OK</span>' : '<span class="badge b-normal">Falta</span>'}</td><td><b>${t}</b><div class="small muted">${det}</div>${err ? `<div class="small txt-neg" style="margin-top:3px">${esc(err)}</div>` : ''}</td><td style="text-align:right;white-space:nowrap">${extra}</td></tr>`;
+  const armando = p.estado && !['completo', 'sin_armar'].includes(p.estado);
   el.innerHTML = `<table><tbody>
-    ${fila(s.shares, 'Shares', 'Mismo usuario que Argentina; las consultas van con la sociedad elegida (sin CUIT).')}
+    ${fila(s.shares, 'Shares', 'Mismo usuario que Argentina; las consultas van con la sociedad elegida.')}
     ${fila(s.gemini, 'Lectura con IA', `Servicio compartido de lectura · ${s.cola_lectura?.fila || 0} en la fila · ${s.cola_lectura?.leyendo || 0} leyéndose · este mes ${s.gasto_ia_mes.lecturas} lectura(s), ${fmtUSD(s.gasto_ia_mes.usd)}`)}
-    ${fila(p.estado === 'completo', 'Padrón de proveedores', `${p.proveedores || 0} proveedores · ${esc(PADRON_TXT[p.estado] || p.estado || '')}${p.estado && !['completo', 'sin_armar'].includes(p.estado) ? ` (va por el N.º ${p.proximo_id})` : ''}${p.error ? ' · último aviso: ' + esc(p.error) : ''}`, `<a class="btn btn-chico" href="#/x/proveedores">Ver</a>`)}
-    ${fila(s.cuentas > 0, 'Plan de cuentas', `${s.cuentas} cuentas traídas de Shares`, `<button class="btn btn-chico" id="b-cta">${ICO.refresh}Actualizar</button>`)}
-    ${fila(!!im?.at && !s.impagas_error, 'Impagas en Shares', im?.at ? `${im.impagas ?? 0} impagas · actualizadas ${fmtFH(im.at)} · se renuevan solas cada 30 min` : 'Todavía no se consultaron (se consultan al abrir la agenda o el cron)', '')}
+    ${fila(p.estado === 'completo', 'Padrón de proveedores', `${p.proveedores || 0} proveedores · ${esc(PADRON_TXT[p.estado] || p.estado || '')}${armando ? ` (va por el N.º ${p.proximo_id}; sigue solo cada 5 minutos)` : ''}${p.terminado_at ? ' · completo el ' + fmtFH(p.terminado_at) : ''}`,
+      `${armando || !p.estado || p.estado === 'sin_armar' ? `<button class="btn btn-chico" id="b-pad">${ICO.refresh}Seguir ahora</button> ` : ''}<a class="btn btn-chico" href="#/x/proveedores">Ver</a>`, p.error ? 'Último aviso de Shares: ' + p.error : '')}
+    ${fila(s.cuentas > 0, 'Plan de cuentas', s.cuentas ? `${s.cuentas} cuentas traídas de Shares` : 'Todavía no hay cuentas de esta sociedad', `<button class="btn btn-chico" id="b-cta">${ICO.refresh}Actualizar</button>`, s.cuentas_error ? `Último intento (${fmtFH(s.cuentas_error.at)}): ${s.cuentas_error.error}` : '')}
+    ${fila(!!im?.at, 'Impagas en Shares', im?.at ? `${im.impagas ?? 0} impagas · actualizadas ${fmtFH(im.at)} · se renuevan solas cada 30 minutos` : 'Todavía no se consultaron', `<button class="btn btn-chico" id="b-imp">${ICO.refresh}Consultar ahora</button>`, s.impagas_error?.error ? `Último intento (${fmtFH(s.impagas_error.at)}): ${s.impagas_error.error}` : '')}
     ${fila(true, 'Sociedad', `${esc(s.pais_nombre)} · moneda ${esc(s.moneda)} · IVA general ${s.iva_general != null ? s.iva_general + '%' : 'no aplica'} · identificador fiscal: ${esc(s.id_fiscal || '—')}`)}
   </tbody></table><p class="small muted">Versión ${esc(s.version)}</p>`;
-  $('#b-cta', el).onclick = () => conBoton($('#b-cta', el), async () => { const c = await cuentasExtF(true); toast(`${c.length} cuentas actualizadas desde Shares`); extCfgSalud(el); });
+  $('#b-cta', el).onclick = () => conBoton($('#b-cta', el), async () => {
+    try { const c = await cuentasExtF(true); toast(`${c.length} cuentas traídas de Shares`); }
+    finally { extCfgSalud(el); }
+  });
+  if ($('#b-pad', el)) $('#b-pad', el).onclick = () => conBoton($('#b-pad', el), async () => { await api('/api/ext/padron', { method: 'POST', body: { pais: S.soc, modo: 'seguir' } }); toast('Siguiendo con el padrón en segundo plano'); setTimeout(() => { if ($('#b-pad', el)) extCfgSalud(el); }, 20000); });
+  $('#b-imp', el).onclick = () => conBoton($('#b-imp', el), async () => { const r = await api('/api/pagos/sincronizar', { method: 'POST' }); toast(r.mensaje || 'Consultando'); setTimeout(() => { if ($('#b-imp', el)) extCfgSalud(el); }, 15000); });
 }
 async function extCfgCuentas(el) {
   const r = await api('/api/pagos/cuentas');
