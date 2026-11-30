@@ -842,3 +842,25 @@ input[type="date"]::-webkit-datetime-edit-fields-wrapper { padding: 0; }
 /* Tablas con alto máximo (plan de cuentas, listas largas): se desplazan ADENTRO de su recuadro, no se salen */
 .tabla-wrap[style*="max-height"] { overflow: auto !important; overscroll-behavior: contain; }
 .tabla-wrap[style*="max-height"] thead th { position: sticky; top: 0; z-index: 1; }
+
+/* ---------- Multi-país (2.12.0): selector de sociedad y pantallas de otros países ---------- */
+.soc-sel { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: 13px; color: var(--muted); flex: none; }
+.soc-sel span { font-weight: 600; }
+.soc-sel select { border: 0; background: transparent; font: 600 13.5px var(--sans, inherit); color: var(--text); padding: 6px 6px 6px 0; max-width: 220px; cursor: pointer; }
+.soc-sel select:focus { outline: none; }
+.soc-sel:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.soc-lado { margin: 4px 12px 14px; padding: 10px 12px; border-radius: var(--r-md); background: var(--accent-soft); display: grid; gap: 1px; }
+.soc-lado small { font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+.soc-lado b { font-size: 14px; color: var(--text); }
+.soc-lado span { font-size: 12px; color: var(--muted); }
+.prov-elegido { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); margin-bottom: 8px; }
+.prov-elegido small, .prov-op small { display: block; color: var(--muted); font-size: 12px; }
+.prov-res { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+.prov-op { text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); cursor: pointer; }
+.prov-op:hover { border-color: var(--accent); background: var(--accent-soft); }
+.fila.g-fila { display: grid; grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1fr) 34px; gap: 10px; align-items: end; }
+.fila.g-fila .campo { min-width: 0; }
+.g-fila .ibtn { margin-bottom: 16px; }
+.txt-ok { color: var(--pos); font-weight: 600; }
+@media (max-width: 860px) { .soc-sel { padding-left: 8px; } .soc-sel span { display: none; } .soc-sel select { max-width: 104px; font-size: 13px; } }
+.txt-warn { color: var(--warn); font-weight: 600; }
