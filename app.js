@@ -3500,7 +3500,7 @@ async function vistaExtInicio(el) {
 // ---- Subir PDF: se guarda y se lee con IA en el momento ----
 function modalSubirExt() {
   const soc = socActual();
-  modal(`<h2>Subir factura</h2><p class="muted">Se carga en <b>${esc(soc.nombre)}</b>. La IA la lee en el momento (1–2 minutos cada una); podés cerrar esta ventana y seguir: si se corta, se lee sola en unos minutos.</p>
+  modal(`<h2>Subir factura</h2><p class="muted">Se carga en <b>${esc(soc.nombre)}</b>. Después la IA la lee sola, en los próximos minutos: no hace falta esperar con la pantalla abierta.</p>
     <label class="drop" id="drop"><input type="file" accept="application/pdf" multiple hidden id="f-pdf">${ICO.upload}<span>Arrastrá los PDF a esta área o <u>elegilos</u></span><small class="muted">Hasta 15 MB cada uno</small></label>
     <div id="sub-res" class="small" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"></div>`, {
     alMontar: (el) => {
@@ -3516,10 +3516,8 @@ function modalSubirExt() {
             const b64 = await new Promise((ok, err) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = err; fr.readAsDataURL(file); });
             const r = await api('/api/ext/facturas/subir', { method: 'POST', body: { pais: S.soc, archivo_nombre: file.name, pdf_base64: b64 } });
             if (r.repetida) { linea.className = 'linea-res bien'; linea.innerHTML = `${ICO.info}${esc(file.name)}: ya estaba subida → <a href="#/x/factura/${r.id}">#${r.id}</a> ${badgeExt(r.estado)}`; continue; }
-            linea.innerHTML = `<span class="cargando"></span> ${esc(file.name)} → #${r.id} — leyendo con IA…`;
-            const l = await api(`/api/ext/facturas/${r.id}/leer`, { method: 'POST' }).catch(e => ({ estado: 'ext_recibida', mensaje: e.message }));
             linea.className = 'linea-res bien';
-            linea.innerHTML = `${ICO.check}${esc(file.name)} → <a href="#/x/factura/${r.id}">#${r.id}</a> ${badgeExt(l.estado)}${l.mensaje ? ` <span class="muted">${esc(l.mensaje)}</span>` : ''}`;
+            linea.innerHTML = `${ICO.check}${esc(file.name)} → <a href="#/x/factura/${r.id}">#${r.id}</a> ${badgeExt(r.estado)} <span class="muted">se lee sola en unos minutos</span>`;
           } catch (e) { linea.className = 'linea-res mal'; linea.innerHTML = `${ICO.x}${esc(file.name)}: ${esc(e.message)}`; }
         }
         S.cnt = null;
@@ -3609,7 +3607,7 @@ function pintarFacturaExt(el, r) {
   const leyendo = ['ext_recibida', 'ext_leyendo'].includes(f.estado);
 
   let tarea = '';
-  if (leyendo) tarea = `<section class="tarea"><div class="panel-titulo"><h2>Se está leyendo</h2>${badgeExt(f.estado)}</div><div class="cuerpo"><p>La IA la lee en 1–2 minutos.${f.error_proceso ? ' Último intento: ' + esc(f.error_proceso) : ''}</p>${editable ? `<button class="btn btn-acento" id="b-leer">${ICO.sparkle}Leer ahora</button>` : ''}</div></section>`;
+  if (leyendo) tarea = `<section class="tarea"><div class="panel-titulo"><h2>${f.estado === 'ext_leyendo' ? 'Se está leyendo' : 'En la fila para leer'}</h2>${badgeExt(f.estado)}</div><div class="cuerpo"><p>La IA la lee sola en los próximos minutos (la app revisa la fila cada 5). Esta pantalla se actualiza sola; también podés cerrarla y volver después.${f.error_proceso ? '<br><span class="small muted">Último intento: ' + esc(f.error_proceso) + '</span>' : ''}</p></div></section>`;
   else if (f.estado === 'ext_rechazada') tarea = `<section class="tarea critica"><div class="panel-titulo"><h2>Rechazada</h2></div><div class="cuerpo"><p>${esc(f.rechazo_motivo || 'Sin motivo registrado.')}</p></div></section>`;
   else if (f.estado === 'ext_cargada') tarea = `<section class="tarea bien"><div class="panel-titulo"><h2>Cargada en Shares</h2>${f.shares_ref ? `<span class="badge b-ok">Ref. ${esc(f.shares_ref)}</span>` : ''}</div><div class="cuerpo"><p>Completó el circuito.</p></div></section>`;
   else if (f.estado === 'ext_error') tarea = `<section class="tarea critica"><div class="panel-titulo"><h2>Shares no la aceptó</h2></div><div class="cuerpo"><p>${esc(r.shares_respuesta?.body?.message || JSON.stringify(r.shares_respuesta?.body || {}).slice(0, 300))}</p><p class="small muted">Corregí lo que haga falta y volvé a enviarla.</p></div></section>`;
@@ -3744,10 +3742,23 @@ function conectarFacturaExt(el, r) {
       toast(res.mensaje, !res.ok); S.cnt = null; recargar();
     });
   };
-  const leerYa = async (b) => conBoton(b, async () => { toast('Leyendo con IA: tarda 1–2 minutos…'); const res = await api(`/api/ext/facturas/${f.id}/leer`, { method: 'POST' }); if (res.mensaje) toast(res.mensaje, true); recargar(); });
-  if ($('#b-leer', el)) $('#b-leer', el).onclick = () => leerYa($('#b-leer', el));
+  const leerYa = async (b) => conBoton(b, async () => { const res = await api(`/api/ext/facturas/${f.id}/leer`, { method: 'POST' }); toast(res.mensaje || 'Queda en la fila para leer'); S.cnt = null; recargar(); });
+  // Mientras se lee, la pantalla se actualiza sola cada 15 s (solo si sigue abierta en esta factura)
+  if (['ext_recibida', 'ext_leyendo'].includes(f.estado)) {
+    const hash = location.hash;
+    clearTimeout(S.extPoll);
+    const mirar = async () => {
+      if (location.hash !== hash || document.hidden) { if (location.hash === hash) S.extPoll = setTimeout(mirar, 15000); return; }
+      const nr = await api('/api/ext/facturas/' + f.id).catch(() => null);
+      if (location.hash !== hash) return;
+      if (nr && !['ext_recibida', 'ext_leyendo'].includes(nr.factura.estado)) { toast('Ya se leyó'); S.cnt = null; recargar(); return; }
+      if (nr && nr.factura.estado !== f.estado) { recargar(); return; }
+      S.extPoll = setTimeout(mirar, 15000);
+    };
+    S.extPoll = setTimeout(mirar, 15000);
+  }
   const brl = $('#b-releer', el);
-  if (brl) brl.onclick = async () => { if (await confirmar('Se vuelve a leer el PDF con IA y se reemplazan los datos que se cargaron a mano.', { boton: 'Volver a leer' })) leerYa(brl); };
+  if (brl) brl.onclick = async () => { if (await confirmar('Se vuelve a leer el PDF con IA (en los próximos minutos) y se reemplazan los datos que se cargaron a mano.', { boton: 'Volver a leer' })) leerYa(brl); };
   const brc = $('#b-rechazar', el);
   if (brc) brc.onclick = async () => {
     const motivo = await pedirTexto({ titulo: 'Rechazar factura', ayuda: 'No se carga en Shares. Queda registrada con el motivo.', etiqueta: 'Motivo' });
