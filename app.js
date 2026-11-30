@@ -111,7 +111,7 @@ function redibujoSuave(dibujar) {
 
 /* ---- Pantallas rápidas: el inicio y la salud muestran al instante lo último que se vio y se actualizan solas
    de fondo (si llegó algo nuevo, la pantalla se vuelve a dibujar). Se guarda en este navegador, por persona. ---- */
-const RAPIDAS = /^\/api\/(tablero|salud)(\?|$)|^\/api\/ext\/tablero\?|^\/api\/facturas\?(limite=6&orden=id|estado=excepcion&limite=500&orden=id)$/;
+const RAPIDAS = /^\/api\/(tablero|salud|config|auditoria)(\?|$)|^\/api\/ext\/(tablero|salud)\?|^\/api\/admin\/gasto-ia\?meses=6$|^\/api\/cuentas\?todas=1$|^\/api\/pagos\/cuentas(\?soc=[A-Z0-9]+)?$|^\/api\/facturas\?(limite=6&orden=id|estado=excepcion&limite=500&orden=id)$/;
 const RAPIDA_FRESCA_MS = 15000;
 const rapidaEnCurso = new Set();
 let rapidaRedibujo = null;
@@ -569,8 +569,8 @@ function shell(ruta) {
     </aside>
     <div style="min-width:0">
       <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div>
-        ${dir ? '<span style="flex:1"></span>' : `<label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar factura, proveedor o CUIT…" aria-label="Buscar"><kbd>Ctrl K</kbd></label>
-        <div class="estado-sis" title="Constatación de ARCA"><i style="${arcaOk ? '' : 'background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)'}"></i>${arcaOk ? 'ARCA ' + esc(S.arca === 'produccion' ? 'en producción' : S.arca) : 'ARCA apagado'}</div>`}${selectorSoc()}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
+        ${dir ? '<span style="flex:1"></span>' : `<label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar…" aria-label="Buscar factura, proveedor o CUIT (Ctrl K)" title="Buscar factura, proveedor o CUIT (Ctrl K)"></label>
+        <span style="flex:1"></span>`}${selectorSoc()}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
       <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
     </div></div>
     <nav class="mnav" aria-label="Secciones">${dir ? `
@@ -652,7 +652,7 @@ async function router() {
   catch (e) { if (S.token && $('#vista')) { $('#vista').innerHTML = `<div class="panel panel-pad"><h2>No se pudo cargar</h2><p class="muted">${esc(e.message)}</p><button class="btn btn-acento" id="b-reint">${ICO.refresh}Reintentar</button></div>`; $('#b-reint').onclick = router; } }
   // Buscador de arriba: en las listas filtra la lista abierta; en el resto busca en todas las facturas
   const bgp = $('#buscar-global');
-  if (bgp && S.vista === h) bgp.placeholder = filtroLocal() ? 'Filtrar esta lista…' : 'Buscar factura, proveedor o CUIT…';
+  if (bgp && S.vista === h) bgp.placeholder = filtroLocal() ? 'Filtrar esta lista…' : 'Buscar…';
 }
 
 // ---- Actualizar: trae datos frescos y, si hay una versión nueva de la app, la carga ----
@@ -1911,16 +1911,18 @@ function modalImportar(tipo, alTerminar) {
 //  Admin
 // ---------------------------------------------------------------------------
 async function vistaAdmin(el) {
-  el.innerHTML = `<div class="encabezado"><div><h1>Administración</h1><p>Conexiones, plan de cuentas, configuración y auditoría.</p></div></div>
-    <div class="panel"><div class="tabs" id="atabs">${['Salud', 'Cuentas', 'Configuración', 'Gasto en IA', 'Auditoría'].map((t, i) => `<button class="${i ? '' : 'activo'}" data-t="${i}">${t}</button>`).join('')}</div><div id="acont" class="panel-pad"></div></div>`;
+  el.innerHTML = `<div class="encabezado"><div><h1>Configuración</h1><p>Conexiones, plan de cuentas, ajustes, inteligencia artificial y auditoría.</p></div></div>
+    <div class="panel"><div class="tabs" id="atabs">${['Salud', 'Cuentas', 'Configuración', 'IA', 'Auditoría'].map((t, i) => `<button data-t="${i}">${t}</button>`).join('')}</div><div id="acont" class="panel-pad"></div></div>`;
   const tabs = [adminSalud, adminCuentas, adminConfig, adminGastoIA, adminAuditoria];
   const ir = async (i) => {
+    try { sessionStorage.setItem('cfg_tab:ar', String(i)); } catch { /* sin storage */ }
     $$('#atabs button').forEach(b => b.classList.toggle('activo', b.dataset.t === String(i)));
     $('#acont').innerHTML = '<span class="cargando"></span>';
     try { await tabs[i]($('#acont')); } catch (e) { $('#acont').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
   };
   $$('#atabs button').forEach(b => b.onclick = () => ir(Number(b.dataset.t)));
-  ir(0);
+  let t0 = 0; try { t0 = Number(sessionStorage.getItem('cfg_tab:ar')) || 0; } catch { /* sin storage */ }
+  ir(tabs[t0] ? t0 : 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -2005,25 +2007,28 @@ function htmlSaludGemini(g, extras = []) {
 
 async function adminSalud(el) {
   const s = await api('/api/salud');
-  const fila = (ok, t, det, prueba) => `<tr><td>${ok ? '<span class="badge b-ok">OK</span>' : '<span class="badge b-normal">Falta</span>'}</td><td><b>${t}</b><div class="small muted">${det}</div></td><td>${prueba ? `<button class="btn btn-chico" data-probar="${prueba}">Probar</button>` : ''}</td></tr>`;
-  el.innerHTML = `<table><tbody>
-    ${fila(s.apps_script, 'Apps Script (Gmail + Drive)', 'APPS_SCRIPT_URL y APPS_SCRIPT_SECRET', 'apps-script')}
-    ${fila(s.lector && !!s.lector_ultimo, 'Lector (GitHub Actions)', `${s.lector ? 'LECTOR_SECRET cargado' : 'falta LECTOR_SECRET'} · último contacto ${s.lector_ultimo ? fmtFH(s.lector_ultimo) : 'nunca'} · disparo inmediato ${s.lector_disparo ? 'sí' : 'no (corre cada 15 min)'} · ${s.proveedores_configurados} proveedores configurados`)}
-    ${fila(s.shares, 'Shares', esc(s.shares_base), 'shares')}
-    ${s.shares_uso_hora ? (() => {
-      const u = s.shares_uso_hora, d = s.shares_uso_dia || {};
-      const NOM = { login: 'login', recent: 'historial/duplicados', provider: 'proveedor', receive: 'envíos', concepts: 'plan de cuentas' };
-      const tipos = Object.entries(u.por_tipo || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(NOM[k] || k)} ${n}`).join(' · ') || 'sin llamadas';
-      return fila(!u.frenadas, 'Uso de Shares (lo que consume esta app)', `Última hora: <b>${u.llamadas}</b> llamadas · <b>${u.frenadas}</b> frenadas por Shares (429) · pico ${u.pico_por_minuto}/min · ${tipos}<br>Últimas 24 h: ${d.llamadas ?? 0} llamadas · ${d.frenadas ?? 0} frenadas${s.shares_pausa_hasta ? `<br><b>En pausa hasta las ${esc(s.shares_pausa_hasta)}</b>: Shares nos frenó, la app no le consulta nada hasta esa hora y después sigue sola.` : ''}`);
-    })() : ''}
-    ${fila(s.arca_cert && s.arca_modo !== 'off', 'ARCA (constatación de CAE)', `modo ${esc(s.arca_modo)} · certificado ${s.arca_cert ? 'cargado' : 'falta'}`, s.arca_modo !== 'off' ? 'arca' : '')}
-    ${s.arca_cert && s.arca_modo !== 'off' ? fila(true, 'Padrón ARCA (razón social por CUIT)', 'Requiere autorizar el servicio ws_sr_constancia_inscripcion para el certificado en ARCA', 'padron') : ''}
-    ${fila(s.empresas > 0, 'Empresas del grupo', `${s.empresas} cargadas`)}
-    ${fila(s.cuentas > 0, 'Plan de cuentas', `${s.cuentas} cuentas`)}
-    ${fila(s.proveedores > 0, 'Maestro de proveedores', `${s.proveedores} proveedores`)}
-  </tbody></table><p class="small muted">Versión ${esc(s.version)}</p>
-  ${s.gemini_salud ? `<div style="margin-top:16px">${htmlSaludGemini(s.gemini_salud, [['Facturas por leer', String(s.cola_lectura?.pendientes ?? 0)], ['IA en pausa hasta', s.gemini_pausa_hasta || '—']])}</div>` : ''}`;
+  const ok = (v) => v ? '<span class="badge b-ok">OK</span>' : '<span class="badge b-normal">Falta</span>';
+  const fila = (v, t, det, prueba = '', err = '') => `<tr><td style="width:84px">${ok(v)}</td><td><b>${t}</b><div class="small muted">${det}</div>${err ? `<div class="small txt-neg" style="margin-top:3px">${err}</div>` : ''}</td><td style="text-align:right;white-space:nowrap">${prueba ? `<button class="btn btn-chico" data-probar="${prueba}">Probar</button>` : ''}</td></tr>`;
+  const u = s.shares_uso_hora || {}, d = s.shares_uso_dia || {};
+  const arcaOn = s.arca_cert && s.arca_modo !== 'off';
+  el.innerHTML = `
+    <h3 class="sub-t">Conexiones</h3>
+    <table><tbody>
+      ${fila(s.shares, 'Shares', `Última hora: ${u.llamadas ?? 0} consultas${u.frenadas ? ` · ${u.frenadas} frenadas` : ''} · últimas 24 h: ${d.llamadas ?? 0}`, 'shares', s.shares_pausa_hasta ? `En pausa hasta las ${esc(s.shares_pausa_hasta)} (Shares pidió bajar el ritmo)` : '')}
+      ${fila(s.apps_script, 'Gmail y Drive', 'Recepción de facturas por mail y guardado de los PDF', 'apps-script')}
+      ${fila(s.lector && !!s.lector_ultimo, 'Lector automático', `Último contacto ${s.lector_ultimo ? fmtFH(s.lector_ultimo) : 'nunca'} · ${s.cola_lectura?.pendientes || 0} por leer`)}
+      ${fila(s.gemini && !s.gemini_pausa_hasta, 'Lectura con IA', `${s.gemini ? 'Conectada' : 'Sin conectar'} · modelos, uso y gasto en la pestaña <a href="#" data-ir-ia>IA</a>`, '', s.gemini_pausa_hasta ? `En pausa hasta las ${esc(s.gemini_pausa_hasta)}` : '')}
+      ${fila(arcaOn, 'ARCA', arcaOn ? `Constatación de CAE ${s.arca_modo === 'produccion' ? 'en producción' : esc(s.arca_modo)}` : 'Apagado: no se constata el CAE', arcaOn ? 'arca' : '')}
+    </tbody></table>
+    <h3 class="sub-t">Datos</h3>
+    <table><tbody>
+      ${fila(s.empresas > 0, 'Empresas del grupo', `${s.empresas} cargadas`)}
+      ${fila(s.cuentas > 0, 'Plan de cuentas', `${s.cuentas} cuentas`)}
+      ${fila(s.proveedores > 0, 'Proveedores', `${s.proveedores} en el maestro · ${s.proveedores_configurados} con lectura automática configurada`)}
+    </tbody></table>
+    <p class="small muted" style="margin-top:12px">Versión ${esc(s.version)}</p>`;
   $$('[data-probar]', el).forEach(b => b.onclick = () => conBoton(b, async () => { const r = await api('/api/probar/' + b.dataset.probar, { method: 'POST' }); toast(r.mensaje); }));
+  $$('[data-ir-ia]', el).forEach(a => a.onclick = (e) => { e.preventDefault(); $('#atabs button[data-t="3"]')?.click(); });
 }
 
 async function adminEmpresas(el) {
@@ -3477,8 +3482,7 @@ function shellExt(ruta) {
     </aside>
     <div style="min-width:0">
       <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div>
-        ${dir ? '<span style="flex:1"></span>' : `<label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar factura o proveedor…" aria-label="Buscar"><kbd>Ctrl K</kbd></label>
-        <div class="estado-sis" title="Moneda de la sociedad"><i></i>${esc(paisDeSoc(soc))} · ${esc(S.monLoc || '')}</div>`}
+        ${dir ? '<span style="flex:1"></span>' : `<label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar…" aria-label="Buscar factura o proveedor (Ctrl K)" title="Buscar factura o proveedor (Ctrl K)"></label><span style="flex:1"></span>`}
         ${selectorSoc()}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
       <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
     </div></div>
@@ -3688,11 +3692,13 @@ async function vistaExtFacturas(el, modo = 'todas') {
 // ---- Configuración de la sociedad (mismas pestañas que Argentina: Salud, Cuentas, Gasto en IA, Auditoría) ----
 async function vistaExtConfig(el) {
   if (!puede('admin')) throw new Error('Necesitás rol administrador.');
-  const tabs = [['salud', 'Salud', extCfgSalud], ['cuentas', 'Cuentas', extCfgCuentas], ['gasto', 'Gasto en IA', adminGastoIA], ['auditoria', 'Auditoría', adminAuditoria]];
-  const t0 = sessionStorage.getItem('ext_cfg_tab'); sessionStorage.removeItem('ext_cfg_tab');
-  el.innerHTML = `<div class="encabezado"><div><h1>Configuración</h1><p>${esc(socActual().nombre)}: conexiones, plan de cuentas, gasto en lectura con IA y auditoría.</p></div></div>
+  const tabs = [['salud', 'Salud', extCfgSalud], ['cuentas', 'Cuentas', extCfgCuentas], ['gasto', 'IA', adminGastoIA], ['auditoria', 'Auditoría', adminAuditoria]];
+  let t0 = sessionStorage.getItem('ext_cfg_tab'); sessionStorage.removeItem('ext_cfg_tab');
+  if (!t0) try { t0 = sessionStorage.getItem('cfg_tab:ext'); } catch { /* sin storage */ }
+  el.innerHTML = `<div class="encabezado"><div><h1>Configuración</h1><p>${esc(socActual().nombre)}: conexiones, plan de cuentas, inteligencia artificial y auditoría.</p></div></div>
     <div class="panel"><div class="tabs" id="atabs">${tabs.map(([k, t]) => `<button data-t="${k}">${t}</button>`).join('')}</div><div id="acont" class="panel-pad"></div></div>`;
   const ir = async (k) => {
+    try { sessionStorage.setItem('cfg_tab:ext', k); } catch { /* sin storage */ }
     $$('#atabs button').forEach(b => b.classList.toggle('activo', b.dataset.t === k));
     $('#acont').innerHTML = '<span class="cargando"></span>';
     try { await tabs.find(x => x[0] === k)[2]($('#acont')); } catch (e) { $('#acont').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
@@ -3738,24 +3744,37 @@ async function extCfgCuentas(el) {
   pintar();
 }
 
-// ---- Gasto en lectura con IA, por sociedad (Configuración, en Argentina y en cada sociedad) ----
-async function adminGastoIA(el) {
-  const r = await api('/api/admin/gasto-ia?meses=6');
-  const ultimos = r.meses;
-  const totMes = (mes) => r.sociedades.reduce((a, s) => a + (s.meses[mes]?.usd || 0), 0);
-  const filas = r.sociedades.map(s => ({ ...s, total: ultimos.reduce((a, m) => a + (s.meses[m]?.usd || 0), 0) })).sort((a, b) => (a.soc === 'ARGENTINA' ? -1 : b.soc === 'ARGENTINA' ? 1 : b.total - a.total));
-  const actual = r.mes_actual;
-  el.innerHTML = `<div class="kpis" style="margin-bottom:14px">
-      <div class="kpi"><div class="et">Este mes (toda la app)</div><div class="val">${fmtUSD(totMes(actual))}</div><div class="sub">${r.proyeccion_usd != null ? 'proyección del mes de todo el grupo ' + fmtUSD(r.proyeccion_usd) : 'sin proyección todavía'}</div></div>
-      <div class="kpi"><div class="et">Costo promedio por lectura</div><div class="val">${r.costo_promedio_usd != null ? fmtUSD(r.costo_promedio_usd) : '—'}</div><div class="sub">todas las apps del grupo</div></div>
-      <div class="kpi"><div class="et">Tope mensual (todas las apps)</div><div class="val">${r.tope_usd != null ? fmtUSD(r.tope_usd) : '—'}</div><div class="sub">${r.gasto_grupo_usd != null ? 'van ' + fmtUSD(r.gasto_grupo_usd) + ' entre todas' : ''}</div></div>
+// ---- Pestaña IA (Configuración, en Argentina y en cada sociedad): gasto por sociedad y por app, mes a mes, y modelos ----
+const ESTADO_MODELO = { disponible: ['Disponible', 'b-ok'], enfermo: ['En pausa por fallas', 'b-aviso'], en_pausa_por_minuto: ['En pausa un minuto', 'b-aviso'], sin_credito: ['Sin crédito', 'b-critica'], no_disponible: ['No disponible', 'b-normal'], cuota_diaria_agotada: ['Cuota del día agotada', 'b-aviso'], sin_cuota_gratuita: ['Sin cuota gratis', 'b-normal'] };
+async function adminGastoIA(el, fresco = false) {
+  const r = await api('/api/admin/gasto-ia?meses=6' + (fresco ? '&fresco=1' : ''));
+  const ms = r.meses, act = r.mes_actual;
+  const tabla = (titulo, filas, nombre, total = true) => {
+    if (!filas.length) return '';
+    const tm = (m) => filas.reduce((a, f) => a + (f.meses[m]?.usd || 0), 0);
+    return `<h3 class="sub-t">${titulo}</h3><div class="tabla-wrap"><table><thead><tr><th>${nombre}</th>${ms.map(m => `<th class="num">${esc(fmtMes(m, true))}</th>`).join('')}</tr></thead><tbody>
+      ${filas.map(f => `<tr><td><b>${esc(f.nombre || f.app)}</b></td>${ms.map(m => `<td class="num">${f.meses[m] ? fmtUSD(f.meses[m].usd) : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('')}
+      ${total && filas.length > 1 ? `<tr class="fila-total"><td><b>Total</b></td>${ms.map(m => `<td class="num">${filas.some(f => f.meses[m]) ? `<b>${fmtUSD(tm(m))}</b>` : '<span class="muted">—</span>'}</td>`).join('')}</tr>` : ''}</tbody></table></div>`;
+  };
+  const socs = [...r.sociedades].sort((a, b) => a.soc === 'ARGENTINA' ? -1 : b.soc === 'ARGENTINA' ? 1 : String(a.nombre).localeCompare(b.nombre));
+  const apps = [...(r.apps || [])].sort((a, b) => (b.meses[act]?.usd || 0) - (a.meses[act]?.usd || 0));
+  const esteMes = socs.reduce((a, s) => a + (s.meses[act]?.usd || 0), 0);
+  const grupoMes = apps.reduce((a, s) => a + (s.meses[act]?.usd || 0), 0);
+  el.innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><div class="et">Facturas este mes</div><div class="val">${fmtUSD(esteMes)}</div><div class="sub">lectura con IA de esta app</div></div>
+      <div class="kpi"><div class="et">Todas las apps este mes</div><div class="val">${fmtUSD(r.gasto_grupo_usd ?? grupoMes)}</div><div class="sub">${r.proyeccion_usd != null ? 'proyección ' + fmtUSD(r.proyeccion_usd) : 'sin proyección todavía'}</div></div>
+      <div class="kpi"><div class="et">Tope mensual</div><div class="val">${r.tope_usd != null ? fmtUSD(r.tope_usd) : '—'}</div><div class="sub">entre todas las apps</div></div>
+      <div class="kpi"><div class="et">Costo por lectura</div><div class="val">${r.costo_promedio_usd != null ? fmtUSD(r.costo_promedio_usd) : '—'}</div><div class="sub">promedio del mes</div></div>
     </div>
-    <div class="tabla-wrap"><table><thead><tr><th>Sociedad</th>${ultimos.map(m => `<th class="num">${esc(fmtMes(m, true))}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
-      ${filas.map(s => `<tr><td><b>${esc(s.nombre)}</b>${s.soc === 'ARGENTINA' ? '' : `<small class="sub-celda">${(s.meses[actual]?.lecturas || 0)} lectura(s) este mes</small>`}</td>
-        ${ultimos.map(m => `<td class="num">${s.meses[m] ? fmtUSD(s.meses[m].usd) : '<span class="muted">—</span>'}</td>`).join('')}<td class="num"><b>${fmtUSD(s.total)}</b></td></tr>`).join('')}
-      <tr><td><b>Total</b></td>${ultimos.map(m => `<td class="num"><b>${fmtUSD(totMes(m))}</b></td>`).join('')}<td class="num"><b>${fmtUSD(ultimos.reduce((a, m) => a + totMes(m), 0))}</b></td></tr>
-    </tbody></table></div>
-    <p class="small muted" style="margin-top:10px">En dólares, como cobra el servicio de IA. Cada factura de afuera anota lo que costó leerla (también al volver a leerla). Argentina es el total de la app menos lo de afuera: sus facturas las lee el lector automático, que no informa el costo una por una. Los meses anteriores a esta versión solo tienen el total de Argentina si ya figuraba.</p>`;
+    ${tabla('Facturas, por sociedad', socs, 'Sociedad')}
+    ${tabla('Todas las apps', apps, 'App')}
+    <h3 class="sub-t">Modelos en uso <span class="muted small" style="font-weight:400">· se prueban en este orden</span></h3>
+    ${r.servicio_error ? `<p class="small txt-neg">${esc(r.servicio_error)}</p>` : r.modelos.length ? `<div class="tabla-wrap"><table><thead><tr><th>Modelo</th><th>Estado</th><th class="num">Llamadas hoy</th><th class="num">Errores hoy</th></tr></thead><tbody>
+      ${r.modelos.map(m => { const [t, c] = ESTADO_MODELO[m.estado] || [m.estado, 'b-normal']; return `<tr><td><span class="mono">${esc(m.modelo)}</span><small class="sub-celda">${esc(m.familia || '')}</small></td><td><span class="badge ${c}">${esc(t)}</span>${m.hasta ? `<small class="sub-celda">hasta las ${esc(m.hasta)}</small>` : ''}${m.estado !== 'disponible' && m.ultimo_error ? `<small class="sub-celda">${esc(String(m.ultimo_error).slice(0, 90))}</small>` : ''}</td><td class="num">${m.llamadas_hoy || 0}</td><td class="num">${m.errores_hoy || 0}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="small muted">Sin datos de los modelos.</p>'}
+    <p class="small muted" style="margin-top:12px">${r.cola.fila || 0} factura(s) esperando lectura · ${r.cola.leyendo || 0} leyéndose${r.pausa_hasta ? ` · <b>lectura en pausa hasta las ${esc(r.pausa_hasta)}</b>` : ''} · <a href="#" id="b-ia-act">actualizar ahora</a></p>
+    <p class="small muted">En dólares, como cobra el servicio. Por sociedad: cada factura de afuera anota lo que costó leerla; Argentina es el total de Facturas menos lo de afuera (su lector no informa el costo una por una). El detalle por app y por sociedad se guarda desde esta versión.</p>`;
+  $('#b-ia-act', el).onclick = (e) => { e.preventDefault(); adminGastoIA(el, true); };
 }
 
 async function vistaExtFactura(el, id) {
