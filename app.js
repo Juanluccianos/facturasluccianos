@@ -2027,7 +2027,7 @@ async function adminSalud(el) {
       { ok: arcaOn, txtNo: 'Apagado', t: 'ARCA', det: arcaOn ? `Constatación de CAE ${s.arca_modo === 'produccion' ? 'en producción' : esc(s.arca_modo)}` : 'No se constata el CAE', accion: arcaOn ? probar('arca') : '' },
     ] },
     { titulo: 'Datos', filas: [
-      { ok: s.empresas > 0, t: 'Empresas del grupo', det: `${s.empresas} cargadas` },
+      { ok: s.empresas > 0, t: 'Sociedad de Argentina', det: s.empresas ? 'CUIT que reciben las facturas cargado' : 'Falta cargar el CUIT que reciben las facturas' },
       { ok: s.cuentas > 0, t: 'Plan de cuentas', det: `${s.cuentas} cuentas` },
       { ok: s.proveedores > 0, t: 'Proveedores', det: `${s.proveedores} en el maestro · ${s.proveedores_configurados} con lectura automática configurada` },
     ] },
@@ -3411,7 +3411,7 @@ function selectorSoc() {
   return `<div class="soc-sel" id="soc-sel"><button type="button" class="soc-btn" aria-haspopup="listbox" aria-expanded="false" title="Sociedad con la que trabajás">
       <span class="soc-ic">${act.sigla === 'ARGENTINA' ? ICO.store : ICO.building}</span><span class="soc-nom">${esc(act.nombre)}</span><span class="soc-ch">${ICO.chev}</span></button>
     <div class="soc-pan" role="listbox" hidden>${grupos.map(g => `<div class="soc-g">${esc(g.g)}</div>${g.items.map(s => `<button type="button" class="soc-op ${s.sigla === S.soc ? 'sel' : ''}" role="option" aria-selected="${s.sigla === S.soc}" data-soc="${esc(s.sigla)}">
-        <span class="soc-av">${s.sigla === 'ARGENTINA' ? ICO.store : ICO.building}</span><span class="soc-t">${esc(s.nombre)}<small>${s.sigla === 'ARGENTINA' ? 'Todas las empresas de Argentina' : esc(paisDeSoc(s))}</small></span><span class="soc-ok">${ICO.check}</span></button>`).join('')}`).join('')}</div></div>`;
+        <span class="soc-av">${s.sigla === 'ARGENTINA' ? ICO.store : ICO.building}</span><span class="soc-t">${esc(s.nombre)}${s.sigla === 'ARGENTINA' ? '' : `<small>${esc(paisDeSoc(s))}</small>`}</span><span class="soc-ok">${ICO.check}</span></button>`).join('')}`).join('')}</div></div>`;
 }
 function elegirSoc(sigla) {
   S.soc = sigla;
