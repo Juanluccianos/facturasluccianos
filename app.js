@@ -625,6 +625,8 @@ async function router() {
     location.replace('#' + (tiene && ms[2] ? ms[2] : (esExt() ? '/x/inicio' : '/tablero')));
     return;
   }
+  // Tesorería: solo su pantalla de pagos (todas sus sociedades juntas, sin selector)
+  if (esTesoreria()) return routerTeso(location.hash || '#/tesoreria');
   // Multi-país: la moneda de los importes es la de la sociedad elegida; con una de afuera se usan las pantallas #/x/...
   ponerMoneda(monedaSoc(S.soc));
   if (esExt()) return routerExt(location.hash || '#/x/inicio');   // lo que no es de afuera (ej. #/tablero) vuelve al Inicio de la sociedad
@@ -4126,4 +4128,121 @@ function iaHtml(g, { extras = [], porSociedad = null } = {}) {
         <td class="n">${m.llamadas_hoy || 0}</td><td class="n">${m.errores_hoy || 0}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="cfg-d">Sin datos de los modelos.</p>'}
     <div class="cfg-pie">${extras.filter(Boolean).map(([k, v]) => `${cfgEsc(k)}: <b>${cfgEsc(v)}</b>`).join(' · ')}${extras.length ? '<br>' : ''}En dólares, como cobra el servicio. El tope es compartido entre todas las apps.</div>
   </div>`;
+}
+
+// ===========================================================================
+//  TESORERÍA (2.19.0): Clari ve solo los pagos que aprobó el Director (sociedades de afuera),
+//  los paga por transferencia y los marca como pagados. Al marcar, le llega un mail a quien armó la propuesta.
+// ===========================================================================
+const esTesoreria = () => S.user?.rol === 'tesoreria';
+const RUTAS_TESO = [
+  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: '<b>Pagos a realizar</b>' },
+  { re: /^#\/guia$/, v: guiaTesoreria, nav: 'guia', miga: '<b>Guía de uso</b>' },
+  { re: /^#\/cuenta$/, v: vistaMiCuenta, nav: '', miga: '<b>Mi cuenta</b>' },
+];
+function shellTeso(ruta) {
+  const a = ruta.nav;
+  const it = (k, ic, t, cnt = '') => `<a href="#/${k}" class="${k === a ? 'activo' : ''}" ${k === a ? 'aria-current="page"' : ''}>${ICO[ic]}<span>${t}</span>${cnt}</a>`;
+  return `<div class="app">
+    <aside class="side">
+      <a class="brand" href="#/tesoreria"><img src="logo-negro.png" alt="Lucciano's"><span>Facturas de proveedores</span></a>
+      <nav class="nav" aria-label="Secciones">
+        ${it('tesoreria', 'coin', 'Pagos a realizar', '<span class="cnt hot" data-cnt="teso"></span>')}
+        <div class="grp-t">Ayuda</div>
+        ${it('guia', 'book', 'Guía de uso')}
+      </nav>
+      <div class="me"><a class="av" href="#/cuenta" title="Mi cuenta">${esc(iniciales(S.user.nombre))}</a>
+        <a class="who" href="#/cuenta"><b>${esc(S.user.nombre)}</b><small>Tesorería</small></a>
+        <div class="ibtns"><button class="ibtn" id="b-tema" title="Claro / oscuro" aria-label="Cambiar tema">${temaActual() === 'dark' ? ICO.sun : ICO.moon}</button><a class="ibtn" href="${PORTAL}" title="Volver al portal" aria-label="Volver al portal">${svgI('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')}</a></div></div>
+    </aside>
+    <div style="min-width:0">
+      <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div><span style="flex:1"></span>
+        <button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
+      <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
+    </div></div>
+    <nav class="mnav" aria-label="Secciones">
+      <a href="#/tesoreria" class="${a === 'tesoreria' ? 'activo' : ''}">${ICO.coin}Pagos<span class="cnt hot" data-cnt="teso"></span></a>
+      <a href="#/guia" class="${a === 'guia' ? 'activo' : ''}">${ICO.book}Ayuda</a>
+      <a href="#/cuenta" class="${a === '' ? 'activo' : ''}">${ICO.users}Cuenta</a>
+    </nav>`;
+}
+async function routerTeso(h) {
+  const r = RUTAS_TESO.find(x => x.re.test(h));
+  if (!r) { location.replace('#/tesoreria'); return routerTeso('#/tesoreria'); }
+  $('#app').innerHTML = shellTeso(r);
+  $('#b-actualizar').onclick = actualizar;
+  $('#b-tema').onclick = alternarTema;
+  S.vista = h; window.scrollTo(0, 0);
+  try { await r.v($('#vista')); }
+  catch (e) { if ($('#vista')) { $('#vista').innerHTML = `<div class="panel panel-pad"><h2>No se pudo cargar</h2><p class="muted">${esc(e.message)}</p><button class="btn btn-acento" id="b-reint">${ICO.refresh}Reintentar</button></div>`; $('#b-reint').onclick = router; } }
+}
+// Fecha de hoy en Argentina (AAAA-MM-DD)
+const hoyTeso = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const SIMB_TESO = { EUR: '€', USD: 'US$', UYU: '$U', PES: '$', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
+const plataTeso = (mon, v) => `${SIMB_TESO[mon] || mon} ${fmtNum.format(Number(v) || 0)}`;
+async function vistaTesoreria(el) {
+  const r = await api('/api/tesoreria');
+  const nPend = r.lotes.reduce((a, l) => a + l.items.length, 0);
+  pintarContadores({ teso: nPend });
+  const totMon = {};
+  for (const l of r.lotes) totMon[l.moneda] = (totMon[l.moneda] || 0) + l.total;
+  el.innerHTML = `
+    <div class="encabezado"><div><h1>Pagos a realizar</h1><p>Lo que aprobó el Director, por sociedad y fecha de pago. Pagalos por transferencia y marcalos como pagados: a quien armó la propuesta le llega un aviso.</p></div>
+      <div class="acciones">${nPend ? `<button class="btn" id="b-excel">${ICO.doc}Bajar Excel</button>` : ''}</div></div>
+    ${!r.sociedades.length ? `<div class="panel panel-pad"><p class="muted">Todavía no tenés sociedades asignadas para pagar. Pedile a Juan que te las tilde en el portal.</p></div>` : ''}
+    ${nPend ? `<div class="kpis" style="margin-bottom:16px">${Object.entries(totMon).map(([mon, t]) => `<div class="kpi"><div class="et">Para pagar en ${esc(mon)}</div><div class="val">${plataTeso(mon, t)}</div><div class="sub">${r.lotes.filter(l => l.moneda === mon).reduce((a, l) => a + l.items.length, 0)} pago(s)</div></div>`).join('')}</div>` : ''}
+    ${r.lotes.length ? r.lotes.map(l => `<section class="panel" style="margin-bottom:16px" data-lote="${l.id}">
+      <div class="panel-titulo"><h2>${esc(l.sociedad)} · pago del ${fmtF(l.fecha_pago)}</h2><span class="badge b-lista">${plataTeso(l.moneda, l.total)}</span></div>
+      <div class="tabla-wrap"><table><thead><tr><th style="width:34px"><input type="checkbox" data-todos="${l.id}" aria-label="Elegir todos"></th><th>Proveedor</th><th>Concepto</th><th>IBAN / cuenta</th><th class="num">Importe</th><th></th></tr></thead><tbody>
+        ${l.items.map(i => `<tr><td><input type="checkbox" data-item="${i.id}" data-lote-de="${l.id}" aria-label="Elegir"></td>
+          <td><b>${esc(i.proveedor || '—')}</b>${i.id_fiscal ? `<small class="sub-celda mono">${esc(i.id_fiscal)}</small>` : ''}</td>
+          <td class="small">${esc(i.concepto || '')}${i.fecha_vto ? `<small class="sub-celda">vence ${fmtF(i.fecha_vto)}</small>` : ''}</td>
+          <td>${i.iban ? `<span class="mono">${esc(i.iban)}</span> <button class="btn-link" data-copiar="${esc(i.iban)}">copiar</button>` : '<span class="txt-warn small">sin IBAN: pedíselo a quien armó la propuesta</span>'}</td>
+          <td class="num"><b>${plataTeso(i.moneda && i.moneda !== 'PES' ? i.moneda : l.moneda, i.importe)}</b></td>
+          <td style="text-align:right;white-space:nowrap">${i.factura_id ? `<button class="btn btn-chico btn-ghost" data-pdf="${i.factura_id}">Ver factura</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="panel-pad acciones" style="justify-content:flex-end"><span class="muted small" data-sel="${l.id}">Elegí los pagos que ya hiciste</span><button class="btn btn-acento" data-pagar="${l.id}" disabled>${ICO.check}Marcar como pagados</button></div>
+    </section>`).join('') : `<div class="panel"><div class="vacio"><span class="grande">Nada para pagar</span>Cuando el Director apruebe una propuesta, aparece acá y te llega un mail.</div></div>`}
+    <div class="panel"><div class="panel-titulo"><h2>Pagados en los últimos 45 días</h2></div>
+      ${r.pagados.length ? `<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Sociedad</th><th>Proveedor</th><th>Referencia</th><th class="num">Importe</th></tr></thead><tbody>
+        ${r.pagados.map(p => `<tr><td class="mono">${fmtF(p.pagado_at)}</td><td>${esc(p.sociedad)}</td><td>${esc(p.proveedor || '—')}<small class="sub-celda">${esc(p.concepto || '')}</small></td><td class="small">${esc(p.pago_ref || '—')}</td><td class="num">${plataTeso(p.moneda && p.moneda !== 'PES' ? p.moneda : p.moneda_soc, p.importe)}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="vacio">Todavía no hay pagos marcados.</div>'}</div>`;
+  $$('[data-copiar]', el).forEach(b => b.onclick = () => copiar(b.dataset.copiar));
+  $$('[data-pdf]', el).forEach(b => b.onclick = () => abrirPdfFactura(Number(b.dataset.pdf)));
+  const actualizarSel = (lid) => {
+    const sel = $$(`[data-lote-de="${lid}"]:checked`, el);
+    const l = r.lotes.find(x => String(x.id) === String(lid));
+    const tot = sel.reduce((a, c) => a + Number(l.items.find(i => String(i.id) === c.dataset.item)?.importe || 0), 0);
+    $(`[data-sel="${lid}"]`, el).textContent = sel.length ? `${sel.length} elegido(s) · ${plataTeso(l.moneda, tot)}` : 'Elegí los pagos que ya hiciste';
+    $(`[data-pagar="${lid}"]`, el).disabled = !sel.length;
+  };
+  $$('[data-item]', el).forEach(c => c.onchange = () => actualizarSel(c.dataset.loteDe));
+  $$('[data-todos]', el).forEach(c => c.onchange = () => { $$(`[data-lote-de="${c.dataset.todos}"]`, el).forEach(x => { x.checked = c.checked; }); actualizarSel(c.dataset.todos); });
+  $$('[data-pagar]', el).forEach(b => b.onclick = () => {
+    const lid = b.dataset.pagar, ids = $$(`[data-lote-de="${lid}"]:checked`, el).map(x => Number(x.dataset.item));
+    const l = r.lotes.find(x => String(x.id) === String(lid));
+    modal(`<h2>Marcar ${ids.length === 1 ? 'el pago' : ids.length + ' pagos'} como realizados</h2><p class="muted">${esc(l.sociedad)}. A quien armó la propuesta le llega un aviso por mail.</p>
+      <div class="fila"><div class="campo"><label for="tp-f">Fecha del pago</label><input type="date" id="tp-f" value="${hoyTeso()}"></div>
+      <div class="campo ancho"><label for="tp-r">Referencia (opcional)</label><input id="tp-r" maxlength="120" placeholder="Ej. número de transferencia"></div></div>
+      <div class="acciones" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-cerrar>Cancelar</button><button class="btn btn-acento" id="tp-ok">${ICO.check}Marcar como pagados</button></div>`, {
+      alMontar: (m, cerrarModal) => { $('#tp-ok', m).onclick = () => conBoton($('#tp-ok', m), async () => {
+        const res = await api('/api/tesoreria/pagar', { method: 'POST', body: { items: ids, fecha: $('#tp-f', m).value, referencia: $('#tp-r', m).value, app_url: location.href } });
+        cerrarModal(); toast(res.aviso || `${res.marcados} pago(s) marcados como realizados`, !!res.aviso); vistaTesoreria(el);
+      }); $$('[data-cerrar]', m).forEach(b => b.onclick = cerrarModal); },
+    });
+  });
+  if ($('#b-excel', el)) $('#b-excel', el).onclick = () => descargarCsv(`pagos_a_realizar_${hoyTeso()}.csv`, [
+    ['Sociedad', 'Fecha de pago', 'Proveedor', 'Identificador fiscal', 'Concepto', 'IBAN / cuenta', 'Moneda', 'Importe', 'Propuesta'],
+    ...r.lotes.flatMap(l => l.items.map(i => [l.sociedad, l.fecha_pago, i.proveedor || '', i.id_fiscal || '', i.concepto || '', i.iban || '', l.moneda, String(i.importe).replace('.', ','), '#' + l.id])),
+  ]);
+}
+async function guiaTesoreria(el) {
+  el.innerHTML = `<div class="encabezado"><div><h1>Guía de uso</h1><p>Cómo funcionan los pagos de las sociedades de afuera.</p></div></div>
+    <div class="panel panel-pad guia-txt" style="max-width:760px">
+      <p><b>1. Te llega un mail</b> cuando el Director aprueba una propuesta de pagos (Europa, Uruguay o Estados Unidos). También aparece en “Para hoy” del portal.</p>
+      <p><b>2. En “Pagos a realizar”</b> está todo lo aprobado, por sociedad y fecha de pago, con el IBAN de cada proveedor (botón “copiar”) y la factura si la necesitás.</p>
+      <p><b>3. Hacé las transferencias</b> desde el banco de cada sociedad. Con “Bajar Excel” tenés la lista completa.</p>
+      <p><b>4. Elegí los pagos que hiciste y tocá “Marcar como pagados”</b>, con la fecha y, si querés, el número de transferencia. A quien armó la propuesta (Blas o Belu) le llega un aviso por mail.</p>
+      <p><b>Si falta un IBAN</b>, pedíselo a quien armó la propuesta: lo carga en la app y la próxima vez ya aparece.</p>
+      <p class="muted">¿Dudas? Escribile a Juan (contabilidad@luccianos.com.ar).</p></div>`;
 }
