@@ -539,7 +539,7 @@ const RUTAS = [
 function shell(ruta) {
   const a = ruta.nav;
   const it = (k, ic, t, cnt = '') => `<a href="#/${k}" class="${k === a ? 'activo' : ''}" ${k === a ? 'aria-current="page"' : ''}>${ICO[ic]}<span>${t}</span>${cnt}</a>`;
-  const rol = { admin: 'Administrador', aprobador: 'Aprobador', carga: 'Carga', director: 'Director' }[S.user.rol] || S.user.rol;
+  const rol = { admin: 'Administrador', aprobador: 'Aprobador', carga: 'Carga', director: 'Director', consulta: 'Consulta' }[S.user.rol] || S.user.rol;
   const dir = esDirector();
   const arcaOk = S.arca && S.arca !== 'off';
   return `<div class="app">
@@ -2317,7 +2317,7 @@ async function vistaPagos(el) {
     <p class="small muted" id="sync-info" style="margin:-6px 0 12px"></p>
     <div class="seg" id="seg">${Object.entries(RANGOS).map(([k, r]) => `<button data-r="${k}" class="${k === rango ? 'on' : ''}">${r[0]}</button>`).join('')}</div>
     <div class="kpis" id="kp"></div>
-    <div class="panel"><div class="cola-bar agenda-filtros"><label class="campo-buscar">${ICO.search}<input id="q" placeholder="Filtrar por proveedor o CUIT" aria-label="Filtrar"></label>
+    <div class="panel"><div class="cola-bar agenda-filtros"><label class="campo-buscar">${ICO.search}<input id="q" placeholder="${esExt() ? 'Filtrar por proveedor o identificador fiscal' : 'Filtrar por proveedor o CUIT'}" aria-label="Filtrar"></label>
       <label class="filtro-sel"><span>Estado</span><select id="f-estado"></select></label>
       <label class="filtro-sel"><span>Propuesta</span><select id="f-pago"></select></label>
       <button class="btn btn-ghost btn-chico hidden" id="b-limpiar">Limpiar filtros</button></div>
@@ -2547,7 +2547,7 @@ async function vistaPropuestaEditar(el, id) {
       <div class="campo"><label>Sociedad</label>${empresas.length === 1 ? `<div class="campo-fijo">${esc(empresas[0].razon_social)}${empresas[0].ext ? '' : ` <span class="mono muted small">${fmtCuit(empresas[0].cuit)}</span>`}</div>` : `<select id="p-emp">${empresas.map(e => `<option value="${esc(e.cuit)}" ${e.cuit === st.empresa ? 'selected' : ''}>${esc(e.razon_social)} (${fmtCuit(e.cuit)})</option>`).join('')}</select>`}</div>
       <div class="campo"><label>Fecha de pago</label><input type="date" id="p-fecha" value="${esc(st.fecha)}"><div class="ayuda">Día fijo: ${dias[cfg.dia_pago] || '—'}. Cambiala si es una excepción.</div></div>
       <div class="campo"><label>Nota para el Director (opcional)</label><input id="p-nota" maxlength="500" value="${esc(st.nota)}" placeholder="Ej.: adelantamos Lácteos por el aumento"></div></div></div>
-    <div class="panel"><div class="cola-bar"><label class="campo-buscar">${ICO.search}<input id="q" placeholder="Filtrar por proveedor, CUIT o cuenta" aria-label="Filtrar"></label>
+    <div class="panel"><div class="cola-bar"><label class="campo-buscar">${ICO.search}<input id="q" placeholder="${esExt() ? 'Filtrar por proveedor, identificador fiscal o cuenta' : 'Filtrar por proveedor, CUIT o cuenta'}" aria-label="Filtrar"></label>
       <span class="acciones"><button class="btn btn-chico" id="b-sug">Tildar sugeridas</button><button class="btn btn-chico" id="b-todas">Todas</button><button class="btn btn-chico btn-ghost" id="b-ning">Ninguna</button></span></div>
       <div id="cand"><div class="vacio"><span class="cargando"></span></div></div></div>
     <div class="panel"><div class="panel-titulo"><h2>Pagos sin factura en la app</h2><span class="ayuda">Anticipos, impuestos, sueldos u otros. También requieren la aprobación del Director.</span></div>
@@ -2833,7 +2833,7 @@ async function vistaLote(el, id) {
       const sinCom = d.items.filter(i => !ap.sel.has(i.id) && !String(ap.coment[i.id] || ap.general || '').trim());
       if (sinCom.length) { const c = $(`[data-com="${sinCom[0].id}"]`); c?.focus(); c?.scrollIntoView({ block: 'center' }); throw new Error(`Escribí por qué no aprobás el pago a ${sinCom[0].proveedor}.`); }
       const graves = d.items.filter(i => ap.sel.has(i.id) && i.alertas?.some(a => a.grave));
-      const msg = `¿Confirmás?\n\nAprobás ${ap.sel.size} pago(s) por ${$$m(totalSel())}${ap.sel.size < d.items.length ? ` y observás ${d.items.length - ap.sel.size}` : ''}.` + (graves.length ? `\n\nAtención: ${graves.length} de los aprobados tienen alerta de CBU.` : '');
+      const msg = `¿Confirmás?\n\nAprobás ${ap.sel.size} pago(s) por ${$$m(totalSel())}${ap.sel.size < d.items.length ? ` y observás ${d.items.length - ap.sel.size}` : ''}.` + (graves.length ? `\n\nAtención: ${graves.length} de los aprobados tienen alerta de ${L.cuenta_banco || 'CBU'}.` : '');
       if (!await confirmar(msg)) return;
       const r = await api(`/api/pagos/lotes/${L.id}/resolver`, { method: 'POST', body: { aprobados: [...ap.sel], comentarios: ap.coment, comentario: ap.general.trim(), app_url: appUrl() } });
       toast(r.aviso || 'Propuesta resuelta. Se notificó por correo.', !!r.aviso);
@@ -3073,7 +3073,7 @@ async function vistaAnalisis(el) {
     cargar();
   });
   $('#b-csv').onclick = () => descargarCsv(`analisis_compras_${desde}_${hasta}.csv`, [
-    ['ID', 'Mes', 'CUIT', 'Proveedor', 'Cuenta', 'Denominación', 'Local', 'Neto', 'Total', 'Estado', 'En USD'],
+    ['ID', 'Mes', esExt() ? 'Identificador fiscal' : 'CUIT', 'Proveedor', 'Cuenta', 'Denominación', 'Local', 'Neto', 'Total', 'Estado', 'En USD'],
     ...(pintar.filas || []).map(f => [f.id, f.mes, f.cuit, f.proveedor, f.cuenta || '', f.cuenta_den || '', f.local || '', String(f.neto).replace('.', ','), String(f.total).replace('.', ','), ESTADOS[f.estado] || f.estado, f.usd ? 'sí' : '']),
   ]);
   await cargar();
@@ -3460,7 +3460,7 @@ const RUTAS_EXT = [
 function shellExt(ruta) {
   const a = ruta.nav, soc = socActual();
   const it = (k, ic, t, cnt = '') => `<a href="#/${k}" class="${k === a ? 'activo' : ''}" ${k === a ? 'aria-current="page"' : ''}>${ICO[ic]}<span>${t}</span>${cnt}</a>`;
-  const rol = { admin: 'Administrador', aprobador: 'Aprobador', carga: 'Carga', director: 'Director' }[S.user.rol] || S.user.rol;
+  const rol = { admin: 'Administrador', aprobador: 'Aprobador', carga: 'Carga', director: 'Director', consulta: 'Consulta' }[S.user.rol] || S.user.rol;
   const dir = esDirector();
   return `<div class="app">
     <aside class="side">
