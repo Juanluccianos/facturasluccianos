@@ -4008,7 +4008,7 @@ async function vistaExtProveedores(el) {
       ${p.estado && p.estado !== 'completo' && p.estado !== 'sin_armar' ? ` <span class="muted small">· va por el N.º ${p.proximo_id}; sigue solo cada 5 minutos</span>` : ''}${p.terminado_at ? ` <span class="muted small">· última vez ${fmtFH(p.terminado_at)}</span>` : ''}</p>
       ${p.error ? `<p class="small txt-warn" style="margin:6px 0 0">Último aviso: ${esc(p.error)}</p>` : ''}`;
     $('#tb').innerHTML = r.proveedores.length ? r.proveedores.map(x => `<tr><td class="mono">${x.id}</td><td><b>${esc(x.razon_social)}</b></td><td class="mono">${esc(x.nif || '—')}</td>
-      <td>${x.iban ? `<span class="mono">${esc(x.iban)}</span> <button class="btn-link" data-copiar="${esc(x.iban)}">copiar</button>` : '<span class="muted small">sin cargar</span>'}${puede('aprobador') ? ` <button class="btn-link" data-iban="${x.id}">${x.iban ? 'cambiar' : 'cargar'}</button>` : ''}</td>
+      <td>${x.iban ? `<span class="mono">${esc(x.iban)}</span> <button class="btn-link" data-copiar="${esc(x.iban)}">copiar</button>${x.iban_at ? `<small class="sub-celda">${({ comprobante: 'del comprobante del último pago', pago: 'usado en el último pago', manual: 'cargado a mano' })[x.iban_origen] || 'actualizado'}, ${fmtF(x.iban_at)}</small>` : ''}` : '<span class="muted small">sin cargar</span>'}${puede('aprobador') ? ` <button class="btn-link" data-iban="${x.id}">${x.iban ? 'cambiar' : 'cargar'}</button>` : ''}</td>
       <td class="small muted">${esc({ padron: 'Recorrido del padrón', impagas: 'Por sus facturas impagas', manual: 'Agregado a mano' }[x.origen] || x.origen || '')}</td></tr>`).join('')
       : `<tr><td colspan="5" class="vacio">${q ? 'Sin resultados.' : 'Todavía no hay proveedores: el padrón se está armando.'}</td></tr>`;
     $$('#tb [data-copiar]').forEach(b => b.onclick = () => copiar(b.dataset.copiar));
@@ -4249,6 +4249,7 @@ async function guiaTesoreria(el) {
       <p><b>4. Tocá “Subir comprobantes” y arrastrá todos los PDF del banco juntos.</b> La app los lee, encuentra a qué pago corresponde cada uno (por IBAN e importe, o proveedor e importe; si una transferencia paga varias facturas del mismo proveedor, también) y les pone el nombre <i>fecha - proveedor - sociedad</i>. Revisá lo marcado “Revisalo” y tocá “Marcar como pagados”: quedan pagados con la fecha de cada transferencia y a quien armó la propuesta (Blas o Belu) le llega un solo mail con todo.</p>
       <p><b>Sin comprobante:</b> también podés tildar los pagos y tocar “Marcar como pagados”, como antes.</p>
       <p><b>Si falta un IBAN</b>, pedíselo a quien armó la propuesta: lo carga en la app y la próxima vez ya aparece.</p>
+      <p><b>El IBAN se va guardando solo:</b> cada vez que marcás un pago, el IBAN con el que se pagó (el del comprobante, si lo subiste) queda en la ficha del proveedor para la próxima propuesta.</p>
       <p class="muted">¿Dudas? Escribile a Juan.</p></div>`;
 }
 
@@ -4335,7 +4336,7 @@ function abrirCargaComprobantes(r, alTerminar) {
         for (const f of listos) {
           $('#cp-res', m).textContent = `Guardando ${f.archivo}…`;
           try {
-            await api('/api/tesoreria/pagar', { method: 'POST', body: { grupos: [{ items: f.items, fecha: f.fecha, referencia: f.leido?.referencia || '', comprobante: { pdf_base64: f.b64 } }], sin_aviso: true } });
+            await api('/api/tesoreria/pagar', { method: 'POST', body: { grupos: [{ items: f.items, fecha: f.fecha, referencia: f.leido?.referencia || '', iban_leido: f.leido?.iban || '', comprobante: { pdf_base64: f.b64 } }], sin_aviso: true } });
             f.hecho = true; f.error = null; ids.push(...f.items);
           } catch (e) { f.error = e.message; }
           pintar();
