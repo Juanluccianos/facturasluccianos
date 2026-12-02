@@ -2520,7 +2520,7 @@ async function vistaPropuestas(el) {
   let oculto = false; try { oculto = !!localStorage.getItem('instalar_oculto'); } catch { /* sin storage */ }
   if (dir && !esStandalone() && !oculto && matchMedia('(max-width: 860px)').matches) {
     $('#seg').insertAdjacentHTML('beforebegin', `<div class="panel panel-pad aviso-instalar"><button class="ibtn cerrar" aria-label="No mostrar más">${ICO.x}</button>
-      <img src="icons/icon-192.png" alt="" width="44" height="44"><div><b>Instalala como aplicación</b><div data-instalar></div></div></div>`);
+      <img src="icons/icon-192-v2.png" alt="" width="44" height="44"><div><b>Instalala como aplicación</b><div data-instalar></div></div></div>`);
     montarInstalar(el);
     $('.aviso-instalar .cerrar', el).onclick = () => { try { localStorage.setItem('instalar_oculto', '1'); } catch { /* */ } $('.aviso-instalar', el).remove(); };
   }
