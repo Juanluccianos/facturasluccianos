@@ -414,42 +414,43 @@ function alternarTema() {
 //  Motivos en criollo: cada código de excepción → grupo, título y tono
 // ---------------------------------------------------------------------------
 const GRUPOS = {
-  nuevo: { t: 'Proveedor nuevo', ico: 'user', tono: 'acc', orden: 2 },
-  duplicado: { t: 'Ya cargada', ico: 'copy', tono: 'neg', orden: 1 },
-  cuenta: { t: 'Falta la cuenta', ico: 'coin', tono: 'acc', orden: 3 },
-  importes: { t: 'Revisar importes', ico: 'calc', tono: 'warn', orden: 4 },
-  arca: { t: 'ARCA', ico: 'shield', tono: 'info', orden: 5 },
-  manual: { t: 'Carga manual', ico: 'doc', tono: 'warn', orden: 6 },
+  reclamar: { t: 'Reclamar al proveedor', ico: 'shield', tono: 'neg', orden: 1 },
+  manual: { t: 'Corregir datos', ico: 'doc', tono: 'warn', orden: 2 },
+  nuevo: { t: 'Proveedor nuevo', ico: 'user', tono: 'acc', orden: 3 },
+  alta: { t: 'Dar de alta en Shares', ico: 'user', tono: 'warn', orden: 4 },
+  cuenta: { t: 'Elegir la cuenta', ico: 'coin', tono: 'acc', orden: 5 },
   lectura: { t: 'Leyendo', ico: 'clock', tono: 'info', orden: 7 },
 };
+// 2.22.0: cada motivo cae en una sola tarea. Lo repetido, lo que ya está en Shares, lo que no es factura y lo emitido a
+// otro CUIT ya no llega acá: la app lo archiva sola (queda en Todas las facturas como rechazada, con "Reabrir").
 const MOTIVOS = {
-  PROVEEDOR_NUEVO: ['nuevo', 'Proveedor nuevo', 'Primera factura del proveedor: verificá el desglose y la cuenta. Una vez confirmada, las siguientes se procesan automáticamente.'],
-  FORMATO_CAMBIO: ['nuevo', 'Cambió el formato', 'El formato de la factura cambió respecto de la configuración del proveedor: verificá la lectura.'],
-  PROVEEDOR_DESCONOCIDO: ['nuevo', 'No está en el maestro', 'Debe darse de alta en el maestro para poder registrarla en Shares.'],
-  PROVEEDOR_COND_IVA: ['nuevo', 'Falta condición de IVA', 'Completá la condición frente al IVA en la ficha del proveedor.'],
-  YA_EN_SHARES: ['duplicado', 'Ya está en Shares', 'El comprobante ya está registrado en Shares; el sistema lo rechaza automáticamente como duplicado.'],
-  DUPLICADO: ['duplicado', 'Posible duplicado', 'Ya ingresó otro comprobante con el mismo número.'],
-  IMPUTACION: ['cuenta', 'Confirmar la cuenta', 'Elegí o confirmá la cuenta contable.'],
-  CUENTA_INEXISTENTE: ['cuenta', 'Cuenta fuera del plan', 'La cuenta no existe en el plan de Shares.'],
+  PROVEEDOR_NUEVO: ['nuevo', 'Proveedor nuevo', 'Primera factura del proveedor: verificá el desglose y la cuenta y tocá “Confirmar proveedor”. Las siguientes se procesan solas.'],
+  FORMATO_CAMBIO: ['nuevo', 'Cambió el formato', 'La factura no se parece a las anteriores del proveedor: verificá la lectura y confirmá.'],
+  PROVEEDOR_DESCONOCIDO: ['alta', 'No está en el maestro', 'Hay que darlo de alta para poder registrarla en Shares.'],
+  PROVEEDOR_NO_EN_SHARES: ['alta', 'Darlo de alta en Shares', 'Shares no crea proveedores solo: dalo de alta allá y después tocá “Confirmar”.'],
+  PROVEEDOR_COND_IVA: ['manual', 'Falta el tipo de factura', 'No se leyó si es A, B o C: completalo en Datos.'],
+  YA_EN_SHARES: ['manual', 'Ya está en Shares', 'El comprobante ya está registrado en Shares.'],
+  DUPLICADO: ['manual', 'Posible duplicada', 'Hay otra con el mismo número pero distinto total: fijate cuál está bien leída.'],
+  IMPUTACION: ['cuenta', 'Elegir la cuenta', 'Elegí o confirmá la cuenta contable.'],
+  CUENTA_INEXISTENTE: ['cuenta', 'Cuenta fuera del plan', 'La cuenta no existe en el plan de Shares: elegí otra.'],
   FISCAL_MAPEO: ['cuenta', 'Percepción sin cuenta', 'Hay una percepción sin cuenta contable asignada.'],
-  ARITMETICA: ['importes', 'Diferencia en importes', 'La suma de los componentes no coincide con el total.'],
-  QR_INCONSISTENTE: ['importes', 'No coincide con el QR', 'Lo leído no coincide con el QR de ARCA.'],
-  MONEDA: ['importes', 'Moneda extranjera', 'Verificá el tipo de cambio: el comprobante se registra en pesos.'],
-  FECHA: ['importes', 'Fecha fuera de rango', 'La fecha está fuera del rango esperado.'],
-  CBU: ['importes', 'CBU distinto', 'El CBU informado no coincide con el del maestro: validalo antes de pagar.'],
-  CBU_NUEVO: ['importes', 'CBU nuevo', 'CBU no registrado previamente para este proveedor.'],
-  ARCA_RECHAZADO: ['arca', 'ARCA no valida el CAE', 'El comprobante no figura en ARCA como emitido.'],
-  ARCA_ERROR: ['arca', 'ARCA no respondió', 'Se reintenta automáticamente cada 15 minutos.'],
-  ARCA_PENDIENTE: ['arca', 'Falta constatar en ARCA', 'Se reintenta automáticamente cada 15 minutos.'],
-  ARCA_OFF: ['arca', 'ARCA apagado', 'La constatación está desactivada.'],
-  PROVEEDOR_NO_EN_SHARES: ['nuevo', 'Falta darlo de alta en Shares', 'Shares no crea proveedores automáticamente: debe darse de alta en Shares antes del envío.'],
-  ARCA_NO_APLICA: ['arca', 'Sin constatación ARCA', 'Servicio público (C.E.S.P.) o tique de controlador fiscal: ARCA no permite constatarlo por web service.'],
-  LECTURA: ['manual', 'No se pudo leer', 'Completá los datos faltantes según el PDF.'],
-  NO_ES_FACTURA: ['manual', 'No parece una factura', 'Puede tratarse de un remito, un resumen de cuenta u otro documento.'],
+  ARITMETICA: ['manual', 'Los importes no cierran', 'La suma de los componentes no da el total: corregí lo que se leyó mal.'],
+  QR_INCONSISTENTE: ['manual', 'No coincide con el QR', 'Lo leído no coincide con el QR de ARCA.'],
+  MONEDA: ['manual', 'Moneda extranjera', 'Completá el tipo de cambio: se registra en pesos.'],
+  FECHA: ['manual', 'Fecha rara', 'La fecha está fuera del rango esperado.'],
+  CBU: ['manual', 'CBU distinto', 'El CBU no coincide con el del maestro: validalo antes de pagar.'],
+  CBU_NUEVO: ['manual', 'CBU nuevo', 'CBU no registrado antes para este proveedor.'],
+  ARCA_RECHAZADO: ['reclamar', 'ARCA no la valida', 'El comprobante no figura en ARCA como emitido: pedile al proveedor que la corrija.'],
+  ARCA_ERROR: ['manual', 'ARCA no respondió', 'Se reintenta sola cada 15 minutos.'],
+  ARCA_PENDIENTE: ['manual', 'Falta constatar en ARCA', 'Se reintenta sola; si no se leyó el receptor, completalo en Datos.'],
+  ARCA_OFF: ['manual', 'ARCA apagado', 'La constatación está desactivada.'],
+  ARCA_NO_APLICA: ['manual', 'Sin constatación ARCA', 'Servicio público o tique: ARCA no permite constatarlo.'],
+  LECTURA: ['manual', 'No se pudo leer', 'Completá los datos que faltan mirando el PDF.'],
+  NO_ES_FACTURA: ['manual', 'No parece una factura', 'Puede ser un remito o un resumen: si no es factura, tocá “No es factura”.'],
   TIPO_NO_SOPORTADO: ['manual', 'Tipo no contemplado', 'Este tipo de comprobante no se procesa automáticamente.'],
-  FACTURA_B: ['manual', 'Factura B', 'Se recibió una factura B: verificá si corresponde.'],
-  DESTINATARIO: ['manual', 'Emitida a otro CUIT', 'No está a nombre de una empresa del grupo.'],
-  SHARES_CONSULTA: ['manual', 'No se pudo consultar Shares', 'No fue posible verificar si el comprobante ya estaba registrado.'],
+  FACTURA_B: ['reclamar', 'Factura B', 'Recibimos una B: si corresponde A, pedíselo al proveedor.'],
+  DESTINATARIO: ['reclamar', 'Emitida a otro CUIT', 'No está a nombre de la empresa (o no se leyó el receptor).'],
+  SHARES_CONSULTA: ['manual', 'No se pudo consultar Shares', 'No se pudo ver si ya estaba registrada.'],
 };
 const motivo = (cod) => { const m = MOTIVOS[cod] || ['manual', cod, '']; return { ...GRUPOS[m[0]], grupoT: GRUPOS[m[0]].t, g: m[0], t: m[1], d: m[2], titulo: m[1] }; };
 // DESC_EXC se mantiene para compatibilidad (tablas viejas, CSV)
@@ -461,6 +462,7 @@ function motivoPrincipal(f) {
   if (['recibida', 'leyendo'].includes(f.estado)) return { ...GRUPOS.lectura, g: 'lectura', titulo: 'Leyendo', d: f.error_proceso ? 'Último error: ' + f.error_proceso : 'El lector la procesa en minutos.' };
   const cods = (f.excepciones || '').split(',').filter(Boolean).map(x => { const [c, sev] = x.split(':'); return { c, sev, m: motivo(c) }; });
   if (!cods.length) return { ...GRUPOS.manual, g: 'manual', titulo: 'Revisar', d: f.error_proceso || 'Abrila para ver el detalle.' };
+  // La tarea es la del grupo que va primero (reclamar → corregir → proveedor → alta → cuenta)
   cods.sort((a, b) => (a.sev === 'critica' ? 0 : 1) - (b.sev === 'critica' ? 0 : 1) || a.m.orden - b.m.orden);
   const p = cods[0].m;
   return { ...p, extra: cods.length - 1, codigos: cods.map(x => x.c) };
@@ -931,7 +933,7 @@ function leerCola() { try { return JSON.parse(sessionStorage.getItem('cola_ids')
 
 async function vistaBandeja(el) {
   let grupo = sessionStorage.getItem('bandeja_grupo') || 'todas';
-  el.innerHTML = `<div class="encabezado"><div><h1>Para revisar</h1><p>Facturas con observaciones pendientes. Cada fila indica el motivo; una vez resuelto, la factura continúa el circuito.</p></div>
+  el.innerHTML = `<div class="encabezado"><div><h1>Para revisar</h1><p>Solo lo que necesita a una persona, agrupado por lo que hay que hacer. Lo repetido, lo que ya está en Shares, lo que no es factura y lo emitido a otro CUIT se archiva solo (<a href="#/facturas" id="ver-archivadas">ver archivadas</a>).</p></div>
     <div class="acciones">${puede('aprobador') ? `<button class="btn" id="b-reval">${ICO.refresh}Revalidar todas</button>` : ''}<button class="btn btn-negro" id="b-subir">${ICO.upload}Subir factura</button></div></div>
     <div class="seg" role="tablist" id="seg"></div>
     <div class="panel">
@@ -971,6 +973,7 @@ async function vistaBandeja(el) {
   let deb;
   $('#q').oninput = () => { clearTimeout(deb); deb = setTimeout(pintar, 120); };
   $('#b-subir').onclick = modalSubir;
+  $('#ver-archivadas').onclick = () => sessionStorage.setItem('facturas_estado', 'rechazada');
   const br = $('#b-reval');
   if (br) br.onclick = () => conBoton(br, async () => {
     // De a 4 facturas por pedido, mostrando el avance (cada una consulta ARCA y Shares)
@@ -4365,19 +4368,20 @@ const MOTIVO_TXT = {
   FISCAL_MAPEO: 'Mapeo de percepciones', SHARES_CONSULTA: 'No se pudo consultar Shares', SHARES_SIN_CONTROL: 'Sin control contra Shares',
 };
 const METODO_TXT = { plantilla: 'Con lo aprendido del proveedor (sin IA)', plantilla_pendiente: 'Aprendizaje pendiente', reglas: 'Reglas generales (sin IA)', ia: 'Con IA', manual: 'Carga manual', 'sin dato': 'Sin dato' };
-async function adminRevision(el, dias = 60) {
+async function adminRevision(el, dias = 30) {
   const r = await api('/api/admin/revision?dias=' + dias);
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
-  el.innerHTML = `<div class="acciones" style="justify-content:space-between;margin-bottom:14px"><p class="muted" style="margin:0">Facturas de Argentina recibidas en los últimos <b>${r.dias} días</b>: por qué cayeron a “Para revisar”.</p>
-      <select id="rv-dias">${[30, 60, 90, 180].map(d => `<option value="${d}" ${d === r.dias ? 'selected' : ''}>Últimos ${d} días</option>`).join('')}</select></div>
+  el.innerHTML = `<div class="acciones" style="justify-content:space-between;margin-bottom:14px"><p class="muted" style="margin:0">Facturas de Argentina recibidas en los últimos <b>${r.dias} días</b>: por qué cayeron a “Para revisar”. No cuenta lo que la app resolvió sola (duplicadas, ya en Shares, otro CUIT, no son facturas).</p>
+      <select id="rv-dias">${[7, 30, 60, 90, 180].map(d => `<option value="${d}" ${d === r.dias ? 'selected' : ''}>Últimos ${d} días</option>`).join('')}</select></div>
     <div class="kpis" style="margin-bottom:16px">
       <div class="kpi"><div class="et">Recibidas</div><div class="val">${fmtNum.format(r.total)}</div></div>
       <div class="kpi"><div class="et">Cayeron a revisar</div><div class="val">${fmtNum.format(r.a_revisar)}</div><div class="sub">${pct(r.a_revisar, r.total)} del total</div></div>
-      <div class="kpi"><div class="et">Pasaron solas</div><div class="val">${fmtNum.format(r.total - r.a_revisar)}</div><div class="sub">${pct(r.total - r.a_revisar, r.total)}</div></div>
+      <div class="kpi"><div class="et">Pasaron solas</div><div class="val">${fmtNum.format(r.total - r.a_revisar)}</div><div class="sub">${pct(r.total - r.a_revisar, r.total)}${r.solas ? ` · ${fmtNum.format(r.solas)} archivadas solas` : ''}</div></div>
+      <div class="kpi"><div class="et">Hoy en la bandeja</div><div class="val">${fmtNum.format(r.hoy || 0)}</div><div class="sub">pendientes ahora</div></div>
     </div>
     <h3 class="sub-t">Por motivo</h3>
-    ${r.por_motivo.length ? `<div class="tabla-wrap"><table><thead><tr><th>Motivo</th><th class="num">Facturas</th><th class="num">Proveedores</th><th>Ejemplo</th></tr></thead><tbody>
-      ${r.por_motivo.map(x => `<tr><td><b>${esc(MOTIVO_TXT[x.codigo] || x.codigo)}</b><small class="sub-celda mono">${esc(x.codigo)}</small></td><td class="num">${x.n}</td><td class="num">${x.proveedores}</td><td class="small muted">${esc(String(x.ejemplo || '').slice(0, 140))}</td></tr>`).join('')}
+    ${r.por_motivo.length ? `<div class="tabla-wrap"><table><thead><tr><th>Motivo</th><th class="num">Facturas</th><th class="num">Hoy</th><th class="num">Proveedores</th><th>Ejemplo (el más reciente)</th></tr></thead><tbody>
+      ${r.por_motivo.map(x => `<tr><td><b>${esc(MOTIVO_TXT[x.codigo] || x.codigo)}</b><small class="sub-celda mono">${esc(x.codigo)}</small></td><td class="num">${x.n}</td><td class="num">${x.hoy || 0}</td><td class="num">${x.proveedores}</td><td class="small muted">${esc(String(x.ejemplo || '').slice(0, 140))}</td></tr>`).join('')}
     </tbody></table></div>` : '<p class="muted">Ninguna cayó a revisar.</p>'}
     <h3 class="sub-t">Cómo se leyeron</h3>
     <div class="tabla-wrap"><table><thead><tr><th>Lectura</th><th class="num">Facturas</th><th class="num">A revisar</th><th class="num">%</th></tr></thead><tbody>
