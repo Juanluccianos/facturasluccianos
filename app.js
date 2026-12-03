@@ -3788,8 +3788,30 @@ async function extCfgCuentas(el) {
   const r = await api('/api/pagos/cuentas');
   el.innerHTML = `<div class="acciones" style="margin-bottom:12px"><button class="btn" id="b-cta">${ICO.refresh}Actualizar desde Shares</button><a class="btn btn-ghost" href="#/pagos-ajustes">${ICO.sliders}Categorías de pago</a></div>
     <p class="small muted">El plan de cuentas de ${esc(socActual().nombre)} sale de Shares y se renueva solo cada día. La categoría (Gastos, Inversión o Materia prima) agrupa los pagos en la aprobación del Director; se cambia en “Categorías de pago”.</p>
+    <div id="ret-ext"></div>
     <div class="filtros"><div class="campo ancho"><label for="qc">Buscar</label><input id="qc" placeholder="Código o nombre de la cuenta"></div></div>
     <div class="tabla-wrap"><table><thead><tr><th>Código</th><th>Cuenta</th><th>Categoría de pago</th></tr></thead><tbody id="tbc"></tbody></table></div>`;
+  // Italia y España: cuenta de la ritenuta / IRPF y del sconto (Shares los recibe como ítems propios)
+  if (/^(ITA|ESP)/.test(S.soc)) {
+    try {
+      const cf = (await api('/api/config')).config;
+      const actual = (cf.cuentas_ret_ext || {})[S.soc] || {};
+      const sug = (rx) => r.cuentas.find(c => rx.test(c.denominacion))?.codigo_concepto;
+      const opts = (sel, rx) => `<option value="">Elegí la cuenta…</option>${r.cuentas.map(c => `<option value="${c.codigo_concepto}" ${Number(sel) === Number(c.codigo_concepto) ? 'selected' : ''}>${c.codigo_concepto} · ${esc(c.denominacion)}${!sel && c.codigo_concepto === sug(rx) ? ' (parece esta)' : ''}</option>`).join('')}`;
+      const RX_RIT = /RITENUT|IRPF|RETENC/i, RX_SCO = /SCONT|DESCUENT|ABBUON/i;
+      $('#ret-ext', el).innerHTML = `<div class="panel panel-pad" style="margin-bottom:14px"><b>Retención y descuento de ${esc(socActual().nombre)}</b>
+        <p class="small muted" style="margin:4px 0 10px">Cuando una factura trae ritenuta / IRPF o sconto, Shares los recibe cada uno con su cuenta. Elegí las que usan en el sistema.</p>
+        <div class="fila"><div class="campo"><label for="c-rit">Ritenuta / IRPF</label><select id="c-rit">${opts(actual.ritenuta, RX_RIT)}</select></div>
+        <div class="campo"><label for="c-sco">Sconto (descuento)</label><select id="c-sco">${opts(actual.sconto, RX_SCO)}</select></div></div></div>`;
+      const guardar = async () => {
+        const todas = { ...(cf.cuentas_ret_ext || {}) };
+        todas[S.soc] = { ritenuta: Number($('#c-rit', el).value) || null, sconto: Number($('#c-sco', el).value) || null };
+        await api('/api/config', { method: 'PUT', body: { clave: 'cuentas_ret_ext', valor: todas } }); cf.cuentas_ret_ext = todas; toast('Guardado');
+      };
+      $('#c-rit', el).onchange = () => guardar().catch(e => toast(e.message, true));
+      $('#c-sco', el).onchange = () => guardar().catch(e => toast(e.message, true));
+    } catch (e) { /* sin permiso de administración: no se muestra */ }
+  }
   const pintar = () => {
     const q = $('#qc', el).value.trim().toLowerCase();
     const ls = r.cuentas.filter(c => !q || String(c.codigo_concepto).includes(q) || String(c.denominacion).toLowerCase().includes(q));
