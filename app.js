@@ -3390,7 +3390,7 @@ async function vistaNoFacturas(el) {
 // ===========================================================================
 const ESTADOS_EXT = { ext_recibida: ['En cola de lectura', 'b-recibida'], ext_leyendo: ['Leyendo', 'b-leyendo'], ext_revisar: ['Para revisar', 'b-excepcion'], ext_lista: ['Lista para Shares', 'b-lista'], ext_enviando: ['Enviando a Shares', 'b-enviando'], ext_cargada: ['Cargada en Shares', 'b-cargada'], ext_error: ['Error Shares', 'b-error_shares'], ext_rechazada: ['Rechazada', 'b-rechazada'] };
 const badgeExt = (e) => `<span class="badge ${(ESTADOS_EXT[e] || [])[1] || ''}">${esc((ESTADOS_EXT[e] || [e])[0])}</span>`;
-const MOTIVOS_EXT = { LECTURA: 'No se pudo leer', NO_ES_FACTURA: 'No parece factura', PROVEEDOR: 'Proveedor sin identificar', FALTAN_DATOS: 'Faltan datos', FECHA_FUTURA: 'Fecha futura', NO_CUADRA: 'No cuadra', ALICUOTA_PENDIENTE: 'IVA pendiente de Shares', RETENCION_PENDIENTE: 'Retención pendiente de Shares', CUENTA: 'Falta la cuenta', DUPLICADA: 'Duplicada', YA_EN_SHARES: 'Ya está en Shares', PROVEEDOR_POR_NOMBRE: 'Proveedor por nombre', SHARES_SIN_CONTROL: 'Sin control en Shares' };
+const MOTIVOS_EXT = { LECTURA: 'No se pudo leer', NO_ES_FACTURA: 'No parece factura', PROVEEDOR: 'Proveedor sin identificar', FALTAN_DATOS: 'Faltan datos', FECHA_FUTURA: 'Fecha futura', NO_CUADRA: 'No cuadra', ALICUOTA_PENDIENTE: 'IVA pendiente de Shares', RETENCION_PENDIENTE: 'Retención pendiente de Shares', ALICUOTA: 'Alícuota rara', RETENCION: 'Retención fuera de Italia/España', CUENTA_RETENCION: 'Falta la cuenta de retención', REPARTO: 'Reparto sin renglones', REPARTO_PROPUESTO: 'Reparto propuesto', REPARTO_NO_CIERRA: 'Renglones no cierran', CUENTA: 'Falta la cuenta', DUPLICADA: 'Duplicada', YA_EN_SHARES: 'Ya está en Shares', PROVEEDOR_POR_NOMBRE: 'Proveedor por nombre', SHARES_SIN_CONTROL: 'Sin control en Shares' };
 const esExt = () => !!S.soc && S.soc !== 'ARGENTINA';
 const socActual = () => (S.socs || []).find(s => s.sigla === S.soc) || { sigla: S.soc, nombre: S.soc };
 const nroExt = (f) => f.numero_original || (f.numero != null ? `${String(f.pto_vta ?? '').padStart(4, '0')}-${String(f.numero).padStart(8, '0')}` : '—');
@@ -3924,10 +3924,93 @@ function pintarFacturaExt(el, r) {
       </form>
       ${bots.length ? `<div class="acciones" style="margin-top:14px">${bots.join('')}</div>` : ''}
       </section>
+      ${leyendo ? '' : seccionRenglonesExt(r, editable)}
     </div>
   </div>`;
   conectarFacturaExt(el, r);
+  conectarRenglonesExt(el, r, editable);
 }
+// ---- 2.24.0: renglones de la factura y reparto entre cuentas ----
+function cuentaNombre(r, cod) { const c = (r.cuentas || []).find(x => Number(x.codigo_concepto) === Number(cod)); return c ? `${c.codigo_concepto} — ${c.denominacion}` : String(cod || '—'); }
+function seccionRenglonesExt(r, editable) {
+  const d = r.datos || {}, est = d.renglones_estado, lista = d.renglones_ia?.renglones || [];
+  const mon = d.comprobante?.moneda || r.factura.moneda || '';
+  let cuerpo;
+  if (!est) return '';
+  if (['pendiente', 'leyendo'].includes(est)) cuerpo = `<p class="small muted" style="margin:0"><span class="cargando"></span> Leyendo los renglones de la factura (en las largas puede tardar unos minutos). Se actualiza sola.</p>`;
+  else if (['error', 'fallo'].includes(est)) cuerpo = `<p class="small" style="margin:0 0 8px">No se pudieron leer los renglones${d.renglones_error ? ': ' + esc(d.renglones_error) : ''}.</p>${editable ? '<button class="btn btn-chico" id="b-rg-releer">Volver a leer los renglones</button>' : ''}`;
+  else {
+    const gen = d.imputacion?.codigo_concepto;
+    const rep = d.reparto?.activo ? (d.reparto.cuentas || []) : [];
+    const porCta = new Map();
+    lista.forEach((x, i) => { const c = Number(rep[i]) || gen || 0; const p = porCta.get(c) || { n: 0, imp: 0 }; p.n++; p.imp += Number(x.importe) || 0; porCta.set(c, p); });
+    cuerpo = `<p class="small muted" style="margin:0 0 8px">${lista.length} renglón(es) leídos. Se usan para repartir la factura entre cuentas y los toma Costos (no vuelve a leer el PDF).</p>
+      ${d.reparto?.activo ? `<div class="tabla-wrap"><table><thead><tr><th>Cuenta</th><th class="num">Renglones</th><th class="num">Importe</th></tr></thead><tbody>${[...porCta].map(([c, p]) => `<tr><td>${esc(cuentaNombre(r, c))}</td><td class="num">${p.n}</td><td class="num">${monExt(p.imp, mon)}</td></tr>`).join('')}</tbody></table></div>`
+        : `<p class="small" style="margin:0 0 8px">Va todo a la cuenta ${esc(cuentaNombre(r, gen))}.</p>`}
+      <div class="acciones" style="margin-top:10px"><button class="btn btn-chico ${d.reparto?.activo ? '' : 'btn-acento'}" id="b-rg-ver">${editable ? (d.reparto?.activo ? 'Ver y cambiar el reparto' : 'Repartir por renglones') : 'Ver renglones'}</button></div>`;
+  }
+  return `<section class="panel panel-pad" style="margin-top:14px"><div class="panel-titulo" style="padding:0 0 8px;border:0"><h2 style="font-size:15px">Renglones</h2></div>${cuerpo}</section>`;
+}
+function conectarRenglonesExt(el, r, editable) {
+  const d = r.datos || {}, f = r.factura;
+  if (['pendiente', 'leyendo'].includes(d.renglones_estado)) setTimeout(async () => { if (location.hash === '#/x/factura/' + f.id && document.body.contains(el)) { const n = await api('/api/ext/facturas/' + f.id).catch(() => null); if (n && n.datos?.renglones_estado !== d.renglones_estado) router(); else if (n) conectarRenglonesExt(el, n, editable); } }, 15000);
+  const br = $('#b-rg-releer', el);
+  if (br) br.onclick = () => conBoton(br, async () => { await api('/api/ext/facturas/' + f.id, { method: 'PUT', body: { releer_renglones: true } }); toast('Se vuelven a leer los renglones'); router(); });
+  const bv = $('#b-rg-ver', el);
+  if (bv) bv.onclick = () => modalRepartoExt(r, editable);
+}
+function modalRepartoExt(r, editable) {
+  const d = r.datos || {}, f = r.factura, lista = d.renglones_ia?.renglones || [];
+  const gen = Number(d.imputacion?.codigo_concepto) || null;
+  const mon = d.comprobante?.moneda || f.moneda || '';
+  const cts = lista.map((_, i) => Number((d.reparto?.cuentas || [])[i]) || null);
+  let activo = !!d.reparto?.activo || !d.reparto;
+  const sel = new Set(); let ultimo = null;
+  const opts = `<option value="">Cuenta general${gen ? ' (' + esc(cuentaNombre(r, gen)) + ')' : ''}</option>` + (r.cuentas || []).map(x => `<option value="${x.codigo_concepto}">${x.codigo_concepto} — ${esc(x.denominacion)}</option>`).join('');
+  modal(`<h2>Renglones de la factura</h2>
+    <p class="muted small" style="margin-top:-4px">Tildá los renglones (Shift + clic para un rango), elegí la cuenta y tocá <b>Asignar</b>. La app recuerda la cuenta de cada producto de este proveedor y la propone la próxima vez; siempre se puede cambiar.</p>
+    ${editable ? `<label class="check" style="margin-bottom:10px"><input type="checkbox" id="rg-activo" ${activo ? 'checked' : ''}> Repartir esta factura entre varias cuentas</label>` : ''}
+    <div class="fila" style="align-items:flex-end"><div class="campo ancho"><label for="rg-q">Buscar</label><input id="rg-q" placeholder="Producto o código"></div>
+      ${editable ? `<div class="campo ancho"><label for="rg-cta">Cuenta para los tildados</label><select id="rg-cta">${opts}</select></div><div class="campo"><button class="btn" id="rg-asignar" disabled>Asignar</button></div>` : ''}</div>
+    <div class="tabla-wrap tabla-scroll" style="max-height:52vh"><table><thead><tr>${editable ? '<th><input type="checkbox" id="rg-todos" aria-label="Tildar todos los visibles"></th>' : ''}<th>#</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Importe</th><th>Cuenta</th></tr></thead><tbody id="rg-tb"></tbody></table></div>
+    <div id="rg-resumen" class="small" style="margin-top:10px"></div>
+    ${editable ? '<div class="acciones" style="margin-top:12px;justify-content:flex-end"><button class="btn btn-acento" id="rg-guardar">Guardar reparto</button></div>' : ''}`, {
+    ancho: true,
+    alMontar: (m, cerrar) => {
+      const visibles = () => { const q = ($('#rg-q', m).value || '').toLowerCase(); return lista.map((x, i) => i).filter(i => !q || `${lista[i].descripcion} ${lista[i].codigo || ''}`.toLowerCase().includes(q)); };
+      const pintar = () => {
+        const vis = visibles();
+        $('#rg-tb', m).innerHTML = vis.map(i => { const x = lista[i]; const c = cts[i];
+          return `<tr data-i="${i}" class="${sel.has(i) ? 'sel' : ''} ${editable ? 'click' : ''}">${editable ? `<td><input type="checkbox" ${sel.has(i) ? 'checked' : ''}></td>` : ''}<td class="mono">${i + 1}</td>
+            <td>${esc(x.descripcion)}${x.codigo ? `<small class="sub-celda mono">${esc(x.codigo)}</small>` : ''}</td><td class="num">${x.cantidad != null ? fmtNum.format(x.cantidad) : ''} ${esc(x.unidad || '')}</td>
+            <td class="num ${Number(x.importe) < 0 ? 'txt-neg' : ''}">${x.importe != null ? monExt(x.importe, mon) : '—'}</td><td class="small">${c ? esc(cuentaNombre(r, c)) : '<span class="muted">General</span>'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="vacio">Nada para mostrar.</td></tr>';
+        const porCta = new Map();
+        lista.forEach((x, i) => { const c = (activo && cts[i]) || gen || 0; porCta.set(c, (porCta.get(c) || 0) + (Number(x.importe) || 0)); });
+        $('#rg-resumen', m).innerHTML = (activo ? [...porCta].map(([c, v]) => `<b>${esc(cuentaNombre(r, c))}</b>: ${monExt(v, mon)}`).join(' · ') : `Todo a ${esc(cuentaNombre(r, gen))}`) + (sel.size ? ` · <span class="muted">${sel.size} tildado(s)</span>` : '');
+        if ($('#rg-asignar', m)) $('#rg-asignar', m).disabled = !sel.size || !activo;
+        $$('#rg-tb tr[data-i]', m).forEach(tr => tr.onclick = (e) => {
+          if (!editable) return;
+          const i = Number(tr.dataset.i);
+          if (e.shiftKey && ultimo != null) { const v = visibles(); const a = v.indexOf(ultimo), b = v.indexOf(i); const [lo, hi] = a < b ? [a, b] : [b, a]; for (let k = lo; k <= hi; k++) sel.add(v[k]); }
+          else if (sel.has(i)) sel.delete(i); else sel.add(i);
+          ultimo = i; pintar();
+        });
+      };
+      $('#rg-q', m).oninput = pintar;
+      if (editable) {
+        $('#rg-activo', m).onchange = (e) => { activo = e.target.checked; pintar(); };
+        $('#rg-todos', m).onchange = (e) => { visibles().forEach(i => e.target.checked ? sel.add(i) : sel.delete(i)); pintar(); };
+        $('#rg-asignar', m).onclick = () => { const v = Number($('#rg-cta', m).value) || null; sel.forEach(i => { cts[i] = v; }); sel.clear(); pintar(); };
+        $('#rg-guardar', m).onclick = () => conBoton($('#rg-guardar', m), async () => {
+          await api('/api/ext/facturas/' + f.id, { method: 'PUT', body: { reparto: { activo, cuentas: cts } } });
+          cerrar(); toast(activo ? 'Reparto guardado: la próxima factura de este proveedor lo propone sola' : 'Va todo a la cuenta general'); router();
+        });
+      }
+      pintar();
+    },
+  });
+}
+
 function conectarFacturaExt(el, r) {
   const f = r.factura, form = $('#f-ext', el);
   const pc = posCola(f.id);
