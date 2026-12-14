@@ -533,6 +533,7 @@ const RUTAS = [
   { re: /^#\/propuesta\/(\d+)\/editar$/, v: vistaPropuestaEditar, nav: 'propuestas', miga: 'Pagos / <b>Editar propuesta</b>' },
   { re: /^#\/analisis-pagos$/, v: vistaAnalisisPagos, nav: 'analisis-pagos', miga: 'Pagos / <b>Análisis de pagos</b>' },
   { re: /^#\/pagos-ajustes$/, v: vistaAjustesPagos, nav: 'propuestas', miga: 'Pagos / <b>Ajustes</b>' },
+  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: 'Pagos / <b>Pagos a realizar</b>' },   // 2.25.0: admin lo ve (solo lectura)
   { re: /^#\/pago\/(\d+)$/, v: vistaLote, nav: 'propuestas', miga: 'Pagos / <b>Propuesta</b>' },
   { re: /^#\/analisis$/, v: vistaAnalisis, nav: 'analisis', miga: 'Datos / <b>Análisis de compras</b>' },
   { re: /^#\/guia$/, v: vistaGuia, nav: 'guia', miga: '<b>Guía de uso</b>' },
@@ -559,6 +560,7 @@ function shell(ruta) {
         ${it('facturas', 'doc', 'Todas las facturas')}
         ${it('pagos', 'calendar', 'Agenda de pagos')}
         ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas de pago', '<span class="cnt" data-cnt="pagos"></span>') : ''}
+        ${puede('admin') ? it('tesoreria', 'check', 'Pagos a realizar') : ''}
         ${puede('admin') ? it('analisis-pagos', 'chart', 'Análisis de pagos') : ''}
         <div class="grp-t">Datos</div>
         ${it('proveedores', 'users', 'Proveedores')}
@@ -2148,6 +2150,8 @@ async function vistaAjustesPagos(el) {
         <div class="cfg-ctrl"><button class="btn btn-chico" id="aj-mail">${ICO.send}Enviar correo de prueba</button></div></div>
       <div class="cfg-row"><div><div class="t">Día fijo de pago</div><div class="d">Cada propuesta nueva sugiere la próxima fecha; ante una excepción, la fecha se modifica en la propuesta.</div></div>
         <div class="cfg-ctrl"><div class="seg" id="aj-dia">${DIAS_SEMANA.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(c.dia_pago) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div></div>
+      ${puede('admin') ? `<div class="cfg-row"><div><div class="t">Copia del aviso a Tesorería</div><div class="d">Cuando el Director aprueba pagos de una sociedad de afuera, a Tesorería le llega “Pagos para realizar”. Estas personas reciben una copia y ven los pagos en “Pagos a realizar” (solo para mirar). Mails separados por coma.</div></div>
+        <div class="cfg-ctrl"><input id="aj-cc" value="${esc(c.copia_pagos_aprobados || '')}" placeholder="nombre@luccianos.com.ar" inputmode="email" autocomplete="off" style="width:min(280px,100%)"><button class="btn btn-chico btn-negro" id="aj-cc-ok">Guardar</button></div></div>` : ''}
     </div></section>
     <section class="cfg-sec"><h3 class="cfg-h">${ICO.chart}Gastos, Inversión o Materia prima</h3><div class="panel panel-pad" id="aj-cat"><span class="cargando"></span></div></section>`;
   $('#aj-mail').onclick = () => conBoton($('#aj-mail'), async () => {
@@ -2157,6 +2161,7 @@ async function vistaAjustesPagos(el) {
       ? `<span class="txt-ok">${ICO.check} Correo enviado a ${esc(r.para)}. Verificá tu bandeja de entrada (y la carpeta de spam).</span> Los avisos van a: <b>${dirs || 'ningún Director activo'}</b>.`
       : `<span class="txt-neg">No se pudo enviar el correo: ${esc(r.error || 'error desconocido')}</span>`;
   });
+  if ($('#aj-cc-ok')) $('#aj-cc-ok').onclick = () => conBoton($('#aj-cc-ok'), async () => { const x = await api('/api/pagos/config', { method: 'PUT', body: { copia_pagos_aprobados: $('#aj-cc').value } }); $('#aj-cc').value = x.copia_pagos_aprobados || ''; toast('Guardado'); });
   $('#aj-wsp-ok').onclick = () => conBoton($('#aj-wsp-ok'), async () => { const x = await api('/api/pagos/config', { method: 'PUT', body: { director_whatsapp: $('#aj-wsp').value } }); $('#aj-wsp').value = x.director_whatsapp || ''; toast('Guardado'); });
   $$('#aj-dia button').forEach(b => b.onclick = async () => {
     try { await api('/api/pagos/config', { method: 'PUT', body: { dia_pago: Number(b.dataset.v) } }); $$('#aj-dia button').forEach(x => x.classList.toggle('on', x === b)); toast('Guardado'); }
@@ -2550,7 +2555,10 @@ async function vistaPropuestaEditar(el, id) {
     sel: new Map((previo?.items || []).filter(i => i.factura_id || i.shares_nro_reg).map(i => [i.factura_id || -Number(i.shares_nro_reg), i.categoria])), // factura_id (negativo = cargada a mano en Shares) → categoría
     manuales: (previo?.items || []).filter(i => !i.factura_id && !i.shares_nro_reg).map(i => ({ proveedor: i.proveedor, cuit_proveedor: i.cuit_proveedor || '', concepto: String(i.concepto || '').replace(/^Pago manual: /, ''), importe: i.importe, categoria: i.categoria, cbu: i.cbu || '' })),
     cand: [], primera: !previo,
+    // 2.25.0: Uruguay: facturas que se pagan en dólares → monto en USD (texto del casillero)
+    usd: new Map((previo?.items || []).filter(i => (i.factura_id || i.shares_nro_reg) && i.moneda === 'USD' && i.importe_original).map(i => [i.factura_id || -Number(i.shares_nro_reg), String(Math.abs(i.importe_original))])),
   };
+  const pagaUsd = () => /^U\d*$/.test(String(st.empresa || ''));
   const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   el.innerHTML = `<div class="encabezado"><div><h1>${id ? `Editar propuesta #${id}` : 'Nueva propuesta de pagos'}</h1>
       <p>Solo aparecen facturas <b>cargadas en Shares</b> de la sociedad elegida que no estén en otra propuesta. Vienen tildadas las que vencen hasta la fecha de pago (y sus notas de crédito).</p></div></div>
@@ -2576,7 +2584,12 @@ async function vistaPropuestaEditar(el, id) {
     for (const m of st.manuales) { const k = m.categoria || 'gasto'; por[k].total += Number(m.importe) || 0; por[k].n++; }
     const total = Object.values(por).reduce((a, c) => a + c.total, 0);
     const neg = Object.entries(netos).filter(([, v]) => v < -0.009).map(([c]) => st.cand.find(x => x.cuit_proveedor === c)?.proveedor);
-    return { por, total, n: Object.values(por).reduce((a, c) => a + c.n, 0), neg };
+    // 2.25.0: lo que se paga en dólares (Uruguay)
+    let usd = 0, enUsd = 0, sinUsd = 0;
+    if (pagaUsd()) for (const c of st.cand) if (st.sel.has(c.factura_id) && st.usd.has(c.factura_id)) {
+      const v = Number(st.usd.get(c.factura_id)) || 0; enUsd += c.importe; if (v > 0) usd += (c.importe < 0 ? -v : v); else sinUsd++;
+    }
+    return { por, total, n: Object.values(por).reduce((a, c) => a + c.n, 0), neg, usd, enUsd, sinUsd };
   };
   // Los botones se pintan una sola vez: si se re-pintaran al escribir un importe, el "change" del
   // campo (que dispara al tocar el botón) los reemplazaría en medio del clic y el clic se perdería.
@@ -2587,7 +2600,13 @@ async function vistaPropuestaEditar(el, id) {
   const pintarBarra = () => {
     const t = totales();
     $('#barra-tot').innerHTML = `<div class="small muted">${t.n} pago(s) · ${Object.keys(CAT_PAGO).map(k => `${dotCat(k)}${esc(nomCat(k))} ${$$corto(t.por[k].total)}`).join(' · ')}</div>
-        <div style="font:800 22px var(--display)">${$$m(t.total)}</div>${t.neg.length ? `<div class="small txt-neg con-ico">${ICO.alert}Las NC de ${esc(t.neg.join(', '))} superan sus facturas</div>` : ''}`;
+        <div style="font:800 22px var(--display)">${$$m(t.total)}</div>${t.enUsd ? `<div class="small">Se paga: <b>${$$m(t.total - t.enUsd)}</b> + <b>US$ ${fmtNum.format(t.usd)}</b>${t.sinUsd ? ` <span class="txt-neg">· falta el importe en US$ de ${t.sinUsd}</span>` : ''}</div>` : ''}${t.neg.length ? `<div class="small txt-neg con-ico">${ICO.alert}Las NC de ${esc(t.neg.join(', '))} superan sus facturas</div>` : ''}`;
+  };
+  // 2.25.0: Uruguay: moneda en que se paga cada factura (Shares la trae en pesos uruguayos)
+  const monPagoCelda = (f) => {
+    if (!st.sel.has(f.factura_id)) return '<span class="muted small">—</span>';
+    const u = st.usd.has(f.factura_id);
+    return `<div class="pago-mon"><select data-mon="${f.factura_id}" aria-label="Moneda de pago"><option value="">$U pesos</option><option value="USD" ${u ? 'selected' : ''}>US$ dólares</option></select>${u ? `<input data-usd="${f.factura_id}" type="number" step="0.01" min="0" inputmode="decimal" class="num" placeholder="Importe en US$" aria-label="Importe en dólares" value="${esc(st.usd.get(f.factura_id) || '')}">` : ''}</div>`;
   };
   const pintarCand = () => {
     const q = ($('#q').value || '').trim().toLowerCase();
@@ -2598,7 +2617,7 @@ async function vistaPropuestaEditar(el, id) {
       grupos.get(c.cuit_proveedor).push(c);
     }
     if (!st.cand.length) { $('#cand').innerHTML = '<div class="vacio"><span class="grande">No hay facturas para proponer</span>No hay facturas de esta sociedad registradas en Shares y disponibles. Podés agregar pagos manuales a continuación.</div>'; return; }
-    $('#cand').innerHTML = `<div class="tabla-wrap"><table class="tabla-cand"><thead><tr><th style="width:32px"></th><th>Comprobante</th><th>Vence</th><th>Cuenta</th><th>Categoría</th><th class="num">Importe</th></tr></thead><tbody>
+    $('#cand').innerHTML = `<div class="tabla-wrap"><table class="tabla-cand"><thead><tr><th style="width:32px"></th><th>Comprobante</th><th>Vence</th><th>Cuenta</th><th>Categoría</th><th class="num">Importe</th>${pagaUsd() ? '<th>Se paga en</th>' : ''}</tr></thead><tbody>
       ${[...grupos.entries()].map(([cuit, fs]) => {
         const f0 = fs[0];
         const selN = fs.filter(f => st.sel.has(f.factura_id));
@@ -2606,13 +2625,13 @@ async function vistaPropuestaEditar(el, id) {
         const todas = selN.length === fs.length;
         return `<tr class="grupo-prov"><td><input type="checkbox" data-prov="${esc(cuit)}" ${todas ? 'checked' : ''} ${selN.length && !todas ? 'data-mixto="1"' : ''} aria-label="Tildar todo el proveedor"></td>
           <td colspan="3"><div class="prov">${cuad(f0.proveedor)}<div><b>${esc(f0.proveedor)}</b><small class="mono">${fmtCuit(cuit)} · ${f0.cbu ? esc(f0.cbu) : 'sin ' + txtBanco()}${f0.alias ? ' · ' + esc(f0.alias) : ''}</small></div></div>${f0.alertas?.length ? `<div class="chips" style="margin-top:6px">${chipsAlertas(f0.alertas)}</div>` : ''}</td>
-          <td class="small muted">${selN.length}/${fs.length}</td><td class="num"><b>${selN.length ? $$m(sub) : '—'}</b></td></tr>
+          <td class="small muted">${selN.length}/${fs.length}</td><td class="num"><b>${selN.length ? $$m(sub) : '—'}</b></td>${pagaUsd() ? '<td></td>' : ''}</tr>
           ${fs.map(f => `<tr class="${st.sel.has(f.factura_id) ? '' : 'apagada'}"><td><input type="checkbox" data-fid="${f.factura_id}" ${st.sel.has(f.factura_id) ? 'checked' : ''} aria-label="Incluir"></td>
             <td>${f.origen === 'shares' ? `<span class="mono">${esc(f.comprobante)}</span> <span class="badge b-recibida" title="Cargada a mano en Shares: no pasó por la app (sin PDF)">Cargada a mano en Shares</span>` : `<a href="#/factura/${f.factura_id}" target="_blank" class="mono">${esc(f.comprobante)}</a>`}${f.es_nc ? ' <span class="badge b-acc">NC</span>' : ''}<small class="sub-celda">Emitida ${fmtF(f.fecha_emision)}${f.shares_ref ? ' · Shares ' + esc(f.shares_ref) : ''}</small></td>
             <td class="mono ${f.vencida ? 'txt-neg' : ''}">${fmtF(f.fecha_vto)}</td>
             <td class="small">${f.cuenta ? `<span class="mono">${esc(f.cuenta)}</span> ${esc(f.cuenta_den || '')}` : '<span class="muted">sin cuenta</span>'}</td>
             <td>${catSel(st.sel.get(f.factura_id) || f.categoria, `data-cat="${f.factura_id}"`)}</td>
-            <td class="num"><b class="${f.importe < 0 ? 'txt-neg' : ''}">${$$m(f.importe)}</b>${!esMonLocal(f.moneda) ? `<small class="sub-celda">${esc(f.moneda)} ${fmtNum.format(f.importe_original)} × ${fmtNum.format(f.cotizacion)}</small>` : ''}</td></tr>`).join('')}`;
+            <td class="num"><b class="${f.importe < 0 ? 'txt-neg' : ''}">${$$m(f.importe)}</b>${!esMonLocal(f.moneda) ? `<small class="sub-celda">${esc(f.moneda)} ${fmtNum.format(f.importe_original)} × ${fmtNum.format(f.cotizacion)}</small>` : ''}</td>${pagaUsd() ? `<td>${monPagoCelda(f)}</td>` : ''}</tr>`).join('')}`;
       }).join('') || '<tr><td colspan="6" class="muted">Nada coincide con el filtro.</td></tr>'}</tbody></table></div>`;
     $$('[data-mixto]', $('#cand')).forEach(c => { c.indeterminate = true; });
     $$('[data-fid]', $('#cand')).forEach(c => c.onchange = () => {
@@ -2624,6 +2643,13 @@ async function vistaPropuestaEditar(el, id) {
       for (const f of st.cand.filter(x => x.cuit_proveedor === c.dataset.prov)) { if (c.checked) st.sel.set(f.factura_id, st.sel.get(f.factura_id) || f.categoria); else st.sel.delete(f.factura_id); }
       pintarCand(); pintarBarra();
     });
+    $$('[data-mon]', $('#cand')).forEach(s => s.onchange = () => {
+      const fid = Number(s.dataset.mon);
+      if (s.value === 'USD') st.usd.set(fid, st.usd.get(fid) || ''); else st.usd.delete(fid);
+      pintarCand(); pintarBarra();
+      if (s.value === 'USD') $(`[data-usd="${fid}"]`)?.focus();
+    });
+    $$('[data-usd]', $('#cand')).forEach(i => i.oninput = () => { st.usd.set(Number(i.dataset.usd), i.value); pintarBarra(); });
     $$('[data-cat]', $('#cand')).forEach(s => s.onchange = () => {
       const fid = Number(s.dataset.cat); const f = st.cand.find(x => x.factura_id === fid); f.categoria = s.value;
       if (st.sel.has(fid)) st.sel.set(fid, s.value);
@@ -2663,8 +2689,10 @@ async function vistaPropuestaEditar(el, id) {
     const t = totales();
     if (!t.n) throw new Error('La propuesta está vacía.');
     if (t.neg.length) throw new Error(`Las notas de crédito de ${t.neg.join(', ')} superan sus facturas: tildá las facturas o sacá la NC.`);
+    if (t.sinUsd) throw new Error(t.sinUsd === 1 ? 'Hay una factura marcada en dólares sin el importe en US$: completalo o pasala a pesos.' : `Hay ${t.sinUsd} facturas marcadas en dólares sin el importe en US$: completalos o pasalas a pesos.`);
+    const usdDe = (fid) => pagaUsd() && st.usd.has(fid) ? { moneda_pago: 'USD', importe_usd: Number(st.usd.get(fid)) || 0 } : {};
     const body = { cuit_empresa: st.empresa, fecha_pago: st.fecha, nota: $('#p-nota').value.trim(),
-      facturas: [...st.sel.entries()].map(([factura_id, categoria]) => ({ factura_id, categoria })),
+      facturas: [...st.sel.entries()].map(([factura_id, categoria]) => ({ factura_id, categoria, ...usdDe(factura_id) })),
       manuales: st.manuales.filter(m => m.proveedor || m.concepto || m.importe) };
     let d;
     try { d = await api(id ? '/api/pagos/lotes/' + id : '/api/pagos/lotes', { method: id ? 'PUT' : 'POST', body }); }
@@ -2681,7 +2709,7 @@ async function vistaPropuestaEditar(el, id) {
     location.hash = '#/pago/' + d.lote.id;
     setTimeout(() => modalAvisoEnviado(e, e.aviso), 300);
   };
-  if ($('#p-emp')) $('#p-emp').onchange = (e) => { st.empresa = e.target.value; st.sel.clear(); st.primera = true; cargarCand().catch(err => toast(err.message, true)); };
+  if ($('#p-emp')) $('#p-emp').onchange = (e) => { st.empresa = e.target.value; st.sel.clear(); st.usd.clear(); st.primera = true; cargarCand().catch(err => toast(err.message, true)); };
   $('#p-fecha').onchange = (e) => { if (!e.target.value) return; st.fecha = e.target.value; cargarCand().catch(err => toast(err.message, true)); };
   $('#q').oninput = pintarCand;
   $('#b-sug').onclick = () => { st.sel.clear(); for (const c of st.cand) if (c.sugerida) st.sel.set(c.factura_id, c.categoria); pintarCand(); pintarBarra(); };
@@ -2722,7 +2750,7 @@ async function vistaLote(el, id) {
         ${it.alertas?.length || decision || pagado ? `<div class="chips">${chipsAlertas(it.alertas)}${decision}${pagado}</div>` : ''}
         ${it.comentario ? `<div class="small con-ico fl-com">${ICO.chat}${esc(it.comentario)}</div>` : ''}
         ${aprobando ? `<input class="ip-coment" data-com="${it.id}" placeholder="Por qué no lo aprobás (obligatorio)" value="${esc(ap.coment[it.id] || '')}" ${sel ? 'hidden' : ''}>` : ''}</div>
-      <div class="fl-monto ${it.importe < 0 ? 'txt-neg' : ''}">${$$m(it.importe)}${!esMonLocal(it.moneda) ? `<small>${esc(it.moneda)} ${fmtNum.format(it.importe_original)}</small>` : ''}</div></div>`;
+      <div class="fl-monto ${it.importe < 0 ? 'txt-neg' : ''}">${$$m(it.importe)}${L.sociedad_ext && it.moneda === 'USD' && it.importe_original ? `<small class="se-paga-usd">se paga US$ ${fmtNum.format(it.importe_original)}</small>` : !esMonLocal(it.moneda) ? `<small>${esc(it.moneda)} ${fmtNum.format(it.importe_original)}</small>` : ''}</div></div>`;
   };
   // Facturas agrupadas por proveedor
   const gruposDe = (its) => {
@@ -2760,7 +2788,7 @@ async function vistaLote(el, id) {
   };
   // Tarjetas de arriba: atajos a cada bloque (todo está en la misma página)
   const pestanas = () => `<div class="cat-tabs">
-      <button type="button" data-ir="resumen" class="cat-tab" style="--c:var(--ink)"><span class="ct-t">${ICO.chart}Total</span><span class="ct-v">${$$corto(R.total)}</span><span class="ct-s">${R.items} pago(s)${aprobando && ap.sel.size < d.items.length ? ` · <b class="txt-neg">${d.items.length - ap.sel.size} sin aprobar</b>` : ''}</span></button>
+      <button type="button" data-ir="resumen" class="cat-tab" style="--c:var(--ink)"><span class="ct-t">${ICO.chart}Total</span><span class="ct-v">${$$corto(R.total)}</span><span class="ct-s">${R.items} pago(s)${R.a_pagar?.USD ? ` · US$ ${fmtNum.format(R.a_pagar.USD)} en dólares` : ''}${aprobando && ap.sel.size < d.items.length ? ` · <b class="txt-neg">${d.items.length - ap.sel.size} sin aprobar</b>` : ''}</span></button>
       ${nombreCats.map(k => { const its = porCat[k]; const tot = its.reduce((a, i) => a + i.importe, 0); const nSel = its.filter(i => ap.sel.has(i.id)).length;
         return `<button type="button" data-ir="${k}" class="cat-tab" style="--c:${colCat(k)}"><span class="ct-t">${dotCat(k)}${esc(nomCat(k))}</span><span class="ct-v">${$$corto(tot)}</span>
           <span class="ct-s">${its.length} pago(s) · ${R.total ? Math.round(tot / R.total * 100) : 0}%${aprobando && nSel < its.length ? ` · <b class="txt-neg">${its.length - nSel} sin aprobar</b>` : ''}</span></button>`; }).join('')}</div>`;
@@ -2788,6 +2816,7 @@ async function vistaLote(el, id) {
       <section class="panel"><div class="panel-titulo"><h2>Vencimientos</h2><span class="muted small">pago del ${fmtF(L.fecha_pago)}</span></div><div class="panel-pad res-venc">
         ${[['vencidas', 'Ya vencidas', 'txt-neg'], ['hasta', 'Vencen hasta el día de pago', ''], ['despues', 'Vencen después (se adelantan)', 'txt-warn'], ['sin', 'Sin vencimiento', 'muted']].filter(([k]) => venc[k][0]).map(([k, t, c]) => `<div class="rv"><span class="${c}">${t}</span><span class="muted small">${venc[k][0]} pago(s)</span><b>${$$m(venc[k][1])}</b></div>`).join('')}</div></section>
       <section class="panel"><div class="panel-titulo"><h2>Cómo se paga</h2></div><div class="panel-pad res-venc">
+        ${R.a_pagar?.USD ? Object.entries(R.a_pagar).map(([m, v]) => `<div class="rv"><span>${m === 'USD' ? 'En dólares' : 'En ' + esc(nombreMoneda())}</span><span class="muted small">${d.items.filter(i => (i.moneda === 'USD') === (m === 'USD')).length} pago(s)</span><b>${m === 'USD' ? 'US$ ' + fmtNum.format(v) : $$m(v)}</b></div>`).join('') : ''}
         ${Object.entries(medios).sort((a, b) => b[1] - a[1]).map(([m, v]) => `<div class="rv"><span>${esc(m)}</span><span class="muted small">${R.total ? Math.round(v / R.total * 100) : 0}%</span><b>${$$m(v)}</b></div>`).join('')}
         ${alertas.length ? `<div class="rv"><span class="txt-neg">Pagos con alertas</span><span class="muted small">${alertas.length}</span><b>revisalos en su categoría</b></div>` : ''}</div></section>
       </div>
@@ -3470,6 +3499,7 @@ const RUTAS_EXT = [
   { re: /^#\/pago\/(\d+)$/, v: vistaLote, nav: 'propuestas', miga: 'Pagos / <b>Propuesta</b>' },
   { re: /^#\/analisis-pagos$/, v: vistaAnalisisPagos, nav: 'analisis-pagos', miga: 'Pagos / <b>Análisis de pagos</b>' },
   { re: /^#\/pagos-ajustes$/, v: vistaAjustesPagos, nav: 'propuestas', miga: 'Pagos / <b>Ajustes</b>' },
+  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: 'Pagos / <b>Pagos a realizar</b>' },   // 2.25.0: admin lo ve (solo lectura)
   { re: /^#\/analisis$/, v: vistaAnalisis, nav: 'analisis', miga: 'Datos / <b>Análisis de compras</b>' },
   { re: /^#\/guia$/, v: vistaGuia, nav: 'guia', miga: '<b>Guía de uso</b>' },
   { re: /^#\/cuenta$/, v: vistaMiCuenta, nav: '', miga: '<b>Mi cuenta</b>' },
@@ -3492,6 +3522,7 @@ function shellExt(ruta) {
         ${it('x/facturas', 'doc', 'Todas las facturas')}
         ${it('pagos', 'calendar', 'Agenda de pagos')}
         ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas de pago', '<span class="cnt" data-cnt="pagos"></span>') : ''}
+        ${puede('admin') ? it('tesoreria', 'check', 'Pagos a realizar') : ''}
         ${puede('admin') ? it('analisis-pagos', 'chart', 'Análisis de pagos') : ''}
         <div class="grp-t">Datos</div>
         ${it('x/proveedores', 'users', 'Proveedores')}
@@ -4315,28 +4346,32 @@ async function vistaTesoreria(el) {
   const r = await api('/api/tesoreria');
   const nPend = r.lotes.reduce((a, l) => a + l.items.length, 0);
   pintarContadores({ teso: nPend });
-  const totMon = {};
-  for (const l of r.lotes) totMon[l.moneda] = (totMon[l.moneda] || 0) + l.total;
+  // 2.25.0: totales por la moneda en que se paga (Uruguay: pesos uruguayos y dólares). solo_ver: admin (Ximena) mira sin marcar
+  const totMon = {}, nMon = {};
+  for (const l of r.lotes) for (const [m, v] of Object.entries(l.totales || { [l.moneda]: l.total })) totMon[m] = (totMon[m] || 0) + v;
+  for (const l of r.lotes) for (const i of l.items) { const m = i.moneda_pago || l.moneda; nMon[m] = (nMon[m] || 0) + 1; }
+  const ver = !!r.solo_ver;
+  const totLote = (l) => Object.entries(l.totales || { [l.moneda]: l.total }).map(([m, v]) => plataTeso(m, v)).join(' + ');
   el.innerHTML = `
-    <div class="encabezado"><div><h1>Pagos a realizar</h1><p>Lo que aprobó el Director, por sociedad y fecha de pago. Pagalos por transferencia y marcalos como pagados: a quien armó la propuesta le llega un aviso.</p></div>
-      <div class="acciones">${nPend ? `<button class="btn" id="b-excel">${ICO.doc}Bajar Excel</button><button class="btn btn-acento" id="b-comps">${ICO.upload}Subir comprobantes</button>` : ''}</div></div>
+    <div class="encabezado"><div><h1>Pagos a realizar</h1><p>${ver ? 'Lo que aprobó el Director y Tesorería tiene que pagar, por sociedad y fecha de pago, y lo que ya se pagó. Es solo para ver: los pagos los marca Tesorería.' : 'Lo que aprobó el Director, por sociedad y fecha de pago. Pagalos por transferencia y marcalos como pagados: a quien armó la propuesta le llega un aviso.'}</p></div>
+      <div class="acciones">${nPend ? `<button class="btn" id="b-excel">${ICO.doc}Bajar Excel</button>${ver ? '' : `<button class="btn btn-acento" id="b-comps">${ICO.upload}Subir comprobantes</button>`}` : ''}</div></div>
     ${!r.sociedades.length ? `<div class="panel panel-pad"><p class="muted">Todavía no tenés sociedades asignadas para pagar. Pedile a Juan que te las tilde en el portal.</p></div>` : ''}
-    ${nPend ? `<div class="kpis" style="margin-bottom:16px">${Object.entries(totMon).map(([mon, t]) => `<div class="kpi"><div class="et">Para pagar en ${esc(mon)}</div><div class="val">${plataTeso(mon, t)}</div><div class="sub">${r.lotes.filter(l => l.moneda === mon).reduce((a, l) => a + l.items.length, 0)} pago(s)</div></div>`).join('')}</div>` : ''}
+    ${nPend ? `<div class="kpis" style="margin-bottom:16px">${Object.entries(totMon).map(([mon, t]) => `<div class="kpi"><div class="et">Para pagar en ${esc(mon)}</div><div class="val">${plataTeso(mon, t)}</div><div class="sub">${nMon[mon] || 0} pago(s)</div></div>`).join('')}</div>` : ''}
     ${r.lotes.length ? r.lotes.map(l => `<section class="panel" style="margin-bottom:16px" data-lote="${l.id}">
-      <div class="panel-titulo"><h2>${esc(l.sociedad)} · pago del ${fmtF(l.fecha_pago)}</h2><span class="badge b-lista">${plataTeso(l.moneda, l.total)}</span></div>
-      <div class="tabla-wrap"><table><thead><tr><th style="width:34px"><input type="checkbox" data-todos="${l.id}" aria-label="Elegir todos"></th><th>Proveedor</th><th>Concepto</th><th>IBAN / cuenta</th><th class="num">Importe</th><th></th></tr></thead><tbody>
-        ${l.items.map(i => `<tr><td><input type="checkbox" data-item="${i.id}" data-lote-de="${l.id}" aria-label="Elegir"></td>
+      <div class="panel-titulo"><h2>${esc(l.sociedad)} · pago del ${fmtF(l.fecha_pago)}</h2><span class="badge b-lista">${totLote(l)}</span></div>
+      <div class="tabla-wrap"><table><thead><tr>${ver ? '' : `<th style="width:34px"><input type="checkbox" data-todos="${l.id}" aria-label="Elegir todos"></th>`}<th>Proveedor</th><th>Concepto</th><th>IBAN / cuenta</th><th class="num">Importe</th><th></th></tr></thead><tbody>
+        ${l.items.map(i => `<tr>${ver ? '' : `<td><input type="checkbox" data-item="${i.id}" data-lote-de="${l.id}" aria-label="Elegir"></td>`}
           <td><b>${esc(i.proveedor || '—')}</b>${i.id_fiscal ? `<small class="sub-celda mono">${esc(i.id_fiscal)}</small>` : ''}</td>
           <td class="small">${esc(i.concepto || '')}${i.fecha_vto ? `<small class="sub-celda">vence ${fmtF(i.fecha_vto)}</small>` : ''}</td>
           <td>${i.iban ? `<span class="mono">${esc(i.iban)}</span> <button class="btn-link" data-copiar="${esc(i.iban)}">copiar</button>` : '<span class="txt-warn small">sin IBAN: pedíselo a quien armó la propuesta</span>'}</td>
-          <td class="num"><b>${plataTeso(i.moneda && i.moneda !== 'PES' ? i.moneda : l.moneda, i.importe)}</b></td>
+          <td class="num"><b>${plataTeso(i.moneda_pago || l.moneda, i.importe_pago ?? i.importe)}</b>${i.moneda_pago && i.moneda_pago !== l.moneda ? `<small class="sub-celda">en Shares ${plataTeso(l.moneda, i.importe)}</small>` : ''}</td>
           <td style="text-align:right;white-space:nowrap">${i.factura_id ? `<button class="btn btn-chico btn-ghost" data-pdf="${i.factura_id}">Ver factura</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>
-      <div class="panel-pad acciones" style="justify-content:flex-end"><span class="muted small" data-sel="${l.id}">Elegí los pagos que ya hiciste</span><button class="btn btn-acento" data-pagar="${l.id}" disabled>${ICO.check}Marcar como pagados</button></div>
+      ${ver ? '' : `<div class="panel-pad acciones" style="justify-content:flex-end"><span class="muted small" data-sel="${l.id}">Elegí los pagos que ya hiciste</span><button class="btn btn-acento" data-pagar="${l.id}" disabled>${ICO.check}Marcar como pagados</button></div>`}
     </section>`).join('') : `<div class="panel"><div class="vacio"><span class="grande">Nada para pagar</span>Cuando el Director apruebe una propuesta, aparece acá y te llega un mail.</div></div>`}
     <div class="panel"><div class="panel-titulo"><h2>Pagados en los últimos 45 días</h2></div>
       ${r.pagados.length ? `<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Sociedad</th><th>Proveedor</th><th>Referencia</th><th class="num">Importe</th><th></th></tr></thead><tbody>
-        ${r.pagados.map(p => `<tr><td class="mono">${fmtF(p.pagado_at)}</td><td>${esc(p.sociedad)}</td><td>${esc(p.proveedor || '—')}<small class="sub-celda">${esc(p.concepto || '')}</small></td><td class="small">${esc(p.pago_ref || '—')}</td><td class="num">${plataTeso(p.moneda && p.moneda !== 'PES' ? p.moneda : p.moneda_soc, p.importe)}</td><td style="text-align:right;white-space:nowrap">${p.comprobante_nombre ? `<button class="btn-link small" data-comp="${p.id}" title="${esc(p.comprobante_nombre)}">📎 Comprobante</button>` : ''}</td></tr>`).join('')}
+        ${r.pagados.map(p => `<tr><td class="mono">${fmtF(p.pagado_at)}</td><td>${esc(p.sociedad)}</td><td>${esc(p.proveedor || '—')}<small class="sub-celda">${esc(p.concepto || '')}</small></td><td class="small">${esc(p.pago_ref || '—')}</td><td class="num">${plataTeso(p.moneda_pago || p.moneda_soc, p.importe_pago ?? p.importe)}</td><td style="text-align:right;white-space:nowrap">${p.comprobante_nombre ? `<button class="btn-link small" data-comp="${p.id}" title="${esc(p.comprobante_nombre)}">📎 Comprobante</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="vacio">Todavía no hay pagos marcados.</div>'}</div>`;
   $$('[data-copiar]', el).forEach(b => b.onclick = () => copiar(b.dataset.copiar));
   $$('[data-pdf]', el).forEach(b => b.onclick = () => abrirPdfFactura(Number(b.dataset.pdf)));
@@ -4345,8 +4380,9 @@ async function vistaTesoreria(el) {
   const actualizarSel = (lid) => {
     const sel = $$(`[data-lote-de="${lid}"]:checked`, el);
     const l = r.lotes.find(x => String(x.id) === String(lid));
-    const tot = sel.reduce((a, c) => a + Number(l.items.find(i => String(i.id) === c.dataset.item)?.importe || 0), 0);
-    $(`[data-sel="${lid}"]`, el).textContent = sel.length ? `${sel.length} elegido(s) · ${plataTeso(l.moneda, tot)}` : 'Elegí los pagos que ya hiciste';
+    const tot = {};
+    for (const c of sel) { const i = l.items.find(x => String(x.id) === c.dataset.item); if (!i) continue; const m = i.moneda_pago || l.moneda; tot[m] = (tot[m] || 0) + Number(i.importe_pago ?? i.importe ?? 0); }
+    $(`[data-sel="${lid}"]`, el).textContent = sel.length ? `${sel.length} elegido(s) · ${Object.entries(tot).map(([m, v]) => plataTeso(m, v)).join(' + ')}` : 'Elegí los pagos que ya hiciste';
     $(`[data-pagar="${lid}"]`, el).disabled = !sel.length;
   };
   $$('[data-item]', el).forEach(c => c.onchange = () => actualizarSel(c.dataset.loteDe));
@@ -4366,7 +4402,7 @@ async function vistaTesoreria(el) {
   });
   if ($('#b-excel', el)) $('#b-excel', el).onclick = () => descargarCsv(`pagos_a_realizar_${hoyTeso()}.csv`, [
     ['Sociedad', 'Fecha de pago', 'Proveedor', 'Identificador fiscal', 'Concepto', 'IBAN / cuenta', 'Moneda', 'Importe', 'Propuesta'],
-    ...r.lotes.flatMap(l => l.items.map(i => [l.sociedad, l.fecha_pago, i.proveedor || '', i.id_fiscal || '', i.concepto || '', i.iban || '', l.moneda, String(i.importe).replace('.', ','), '#' + l.id])),
+    ...r.lotes.flatMap(l => l.items.map(i => [l.sociedad, l.fecha_pago, i.proveedor || '', i.id_fiscal || '', i.concepto || '', i.iban || '', i.moneda_pago || l.moneda, String(i.importe_pago ?? i.importe).replace('.', ','), '#' + l.id])),
   ]);
 }
 async function guiaTesoreria(el) {
@@ -4396,7 +4432,7 @@ async function bajarComprobante(itemId) {
   } catch (e) { toast(e.message, true); }
 }
 function abrirCargaComprobantes(r, alTerminar) {
-  const items = r.lotes.flatMap(l => l.items.map(i => ({ ...i, lote_id: l.id, sociedad: l.sociedad, mon: l.moneda })));
+  const items = r.lotes.flatMap(l => l.items.map(i => ({ ...i, lote_id: l.id, sociedad: l.sociedad, mon: i.moneda_pago || l.moneda, importe: i.importe_pago ?? i.importe })));
   const etiqueta = (i) => `${i.proveedor || '—'} · ${i.sociedad} · ${plataTeso(i.mon, i.importe)}`;
   const filas = [];   // { archivo, b64, estado, leido, items:[], fecha, confianza, motivo, error }
   modal(`<h2>Subir comprobantes</h2>

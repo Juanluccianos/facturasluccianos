@@ -952,3 +952,7 @@ html, body { touch-action: manipulation; }
   table.tcelu > tbody > tr > td > div, table.tcelu > tbody > tr > td > small, table.tcelu > tbody > tr > td > p { flex: 1 1 100%; }
   table.tcelu > tbody > tr > td > * { min-width: 0; }
 }
+/* 2.25.0: Uruguay: moneda en que se paga cada factura */
+.pago-mon { display: flex; flex-direction: column; gap: 6px; min-width: 130px; max-width: 170px; }
+.pago-mon select, .pago-mon input { width: 100%; min-width: 0; }
+.fl-monto small.se-paga-usd { color: var(--accent, #4f7a28); font-weight: 600; }
