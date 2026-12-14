@@ -3796,8 +3796,7 @@ async function extCfgCuentas(el) {
   // Italia y España: cuenta de la ritenuta / IRPF y del sconto (Shares los recibe como ítems propios)
   if (/^(ITA|ESP)/.test(S.soc)) {
     try {
-      const cf = (await api('/api/config')).config;
-      const actual = (cf.cuentas_ret_ext || {})[S.soc] || {};
+      const actual = (await api('/api/ext/cuentas-retencion?pais=' + S.soc, { fresco: true })).cuentas || {};
       const sug = (rx) => r.cuentas.find(c => rx.test(c.denominacion))?.codigo_concepto;
       const opts = (sel, rx) => `<option value="">Elegí la cuenta…</option>${r.cuentas.map(c => `<option value="${c.codigo_concepto}" ${Number(sel) === Number(c.codigo_concepto) ? 'selected' : ''}>${c.codigo_concepto} · ${esc(c.denominacion)}${!sel && c.codigo_concepto === sug(rx) ? ' (parece esta)' : ''}</option>`).join('')}`;
       const RX_RIT = /RITENUT|IRPF|RETENC/i, RX_SCO = /SCONT|DESCUENT|ABBUON/i;
@@ -3806,9 +3805,7 @@ async function extCfgCuentas(el) {
         <div class="fila"><div class="campo"><label for="c-rit">Ritenuta / IRPF</label><select id="c-rit">${opts(actual.ritenuta, RX_RIT)}</select></div>
         <div class="campo"><label for="c-sco">Sconto (descuento)</label><select id="c-sco">${opts(actual.sconto, RX_SCO)}</select></div></div></div>`;
       const guardar = async () => {
-        const todas = { ...(cf.cuentas_ret_ext || {}) };
-        todas[S.soc] = { ritenuta: Number($('#c-rit', el).value) || null, sconto: Number($('#c-sco', el).value) || null };
-        await api('/api/config', { method: 'PUT', body: { clave: 'cuentas_ret_ext', valor: todas } }); cf.cuentas_ret_ext = todas; toast('Guardado');
+        await api('/api/ext/cuentas-retencion', { method: 'PUT', body: { pais: S.soc, ritenuta: Number($('#c-rit', el).value) || null, sconto: Number($('#c-sco', el).value) || null } }); toast('Guardado');
       };
       $('#c-rit', el).onchange = () => guardar().catch(e => toast(e.message, true));
       $('#c-sco', el).onchange = () => guardar().catch(e => toast(e.message, true));
@@ -3844,6 +3841,14 @@ async function vistaExtFactura(el, id) {
   pintarFacturaExt(el, r);
   cargarPdf(id, 1, `/api/ext/facturas/${id}/pdf`);
 }
+// 2.24.5: la cuenta de la ritenuta / IRPF o del sconto se elige ahí mismo en la factura (queda guardada para la sociedad)
+const RX_RET = { ritenuta: /RITENUT|IRPF|RETENC/i, sconto: /SCONT|DESCUENT|ABBUON/i };
+function selRetencion(tipo, cuentas) {
+  const sug = cuentas.find(c => RX_RET[tipo].test(c.denominacion))?.codigo_concepto;
+  const lista = [...cuentas].sort((a, b) => (b.codigo_concepto === sug) - (a.codigo_concepto === sug));
+  return `<div class="campo" style="margin-top:8px"><label for="sel-ret-${tipo}">Cuenta de Shares ${tipo === 'sconto' ? 'del descuento (sconto)' : 'de la retención (ritenuta / IRPF)'}</label>
+    <select id="sel-ret-${tipo}" data-ret="${tipo}"><option value="">Elegí la cuenta…</option>${lista.map(c => `<option value="${c.codigo_concepto}">${c.codigo_concepto} · ${esc(c.denominacion)}${c.codigo_concepto === sug ? ' (parece esta)' : ''}</option>`).join('')}</select></div>`;
+}
 function pintarFacturaExt(el, r) {
   const f = r.factura, d = r.datos || { comprobante: {}, emisor: {}, importes: { gravado: [] } };
   const c = d.comprobante || {}, im = d.importes || {}, av = d.avisos || [];
@@ -3861,7 +3866,7 @@ function pintarFacturaExt(el, r) {
   else if (f.estado === 'ext_cargada') tarea = `<section class="tarea bien"><div class="panel-titulo"><h2>Cargada en Shares</h2>${f.shares_ref ? `<span class="badge b-ok">Ref. ${esc(f.shares_ref)}</span>` : ''}</div><div class="cuerpo"><p>Completó el circuito.</p></div></section>`;
   else if (f.estado === 'ext_error') tarea = `<section class="tarea critica"><div class="panel-titulo"><h2>Shares no la aceptó</h2></div><div class="cuerpo"><p>${esc(r.shares_respuesta?.body?.message || JSON.stringify(r.shares_respuesta?.body || {}).slice(0, 300))}</p><p class="small muted">Corregí lo que haga falta y volvé a enviarla.</p></div></section>`;
   else if (bloquean.length) tarea = `<section class="tarea ${bloquean.some(a => !/PENDIENTE/.test(a.cod)) ? 'critica' : ''}"><div class="panel-titulo"><h2>${bloquean.length === 1 ? 'Pendiente: ' + esc((MOTIVOS_EXT[bloquean[0].cod] || bloquean[0].cod).toLowerCase()) : bloquean.length + ' cosas para resolver'}</h2></div>
-      <div class="cuerpo">${bloquean.map(a => `<div class="excepcion ${/PENDIENTE/.test(a.cod) ? 'normal' : 'critica'}"><div class="txt"><div><b>${esc(MOTIVOS_EXT[a.cod] || a.cod)}</b></div><div class="small">${esc(a.txt)}</div></div></div>`).join('')}</div></section>`;
+      <div class="cuerpo">${bloquean.map(a => `<div class="excepcion ${/PENDIENTE/.test(a.cod) ? 'normal' : 'critica'}"><div class="txt"><div><b>${esc(MOTIVOS_EXT[a.cod] || a.cod)}</b></div><div class="small">${esc(a.cod === 'CUENTA_RETENCION' && editable ? a.txt.replace(/elegí en Configuración → Cuentas/, 'elegí acá abajo') : a.txt)}</div>${a.cod === 'CUENTA_RETENCION' && editable ? selRetencion(/^Tiene sconto/.test(a.txt) ? 'sconto' : 'ritenuta', r.cuentas || []) : ''}</div></div>`).join('')}</div></section>`;
   else if (f.estado === 'ext_lista') tarea = `<section class="tarea bien"><div class="panel-titulo"><h2>Todo en orden</h2><span class="badge b-ok">Lista para Shares</span></div><div class="cuerpo"><p>Pasó todos los controles. Mirá la cuenta y ${puede('aprobador') ? 'enviala a Shares.' : 'un aprobador la envía a Shares.'}</p></div></section>`;
 
   const cuentasOpt = (r.cuentas || []).map(x => `<option value="${x.codigo_concepto}" ${Number(d.imputacion?.codigo_concepto) === x.codigo_concepto ? 'selected' : ''}>${x.codigo_concepto} — ${esc(x.denominacion)}</option>`).join('');
@@ -4051,6 +4056,11 @@ function conectarFacturaExt(el, r) {
   };
   const bg = $('#b-guardar', el);
   if (bg) bg.onclick = () => conBoton(bg, async () => { const res = await guardar(); toast(res.estado === 'ext_lista' ? 'Guardada: lista para Shares' : 'Guardada: todavía tiene cosas para resolver', res.estado !== 'ext_lista'); recargar(); });
+  $$('[data-ret]', el).forEach(sel => sel.onchange = () => { if (!sel.value) return; conBoton(null, async () => {
+    await api('/api/ext/cuentas-retencion', { method: 'PUT', body: { pais: f.pais || S.soc, [sel.dataset.ret]: Number(sel.value) } });
+    const res = await guardar(); S.cnt = null;
+    toast(res.estado === 'ext_lista' ? 'Cuenta guardada: la factura quedó lista para Shares' : 'Cuenta guardada para las próximas', res.estado !== 'ext_lista'); recargar();
+  }).catch(e => toast(e.message, true)); });
   // Proveedor: buscar en el padrón o por número de Shares
   const elegir = (pid) => conBoton(null, async () => { await guardar({ proveedor_id: pid }); toast('Proveedor asignado'); recargar(); });
   $$('[data-prov]', el).forEach(b => b.onclick = () => elegir(Number(b.dataset.prov)));
