@@ -2509,14 +2509,18 @@ async function vistaPropuestas(el) {
     const esperando = r.lotes.filter(l => l.estado === 'enviado');
     const monEsp = [...new Set(esperando.map(l => l.moneda_soc || 'PES'))];
     const aviso = dir && esperando.length ? `<div class="tarea lista-vivo" style="margin-bottom:16px"><div class="panel-titulo"><h2>${esperando.length === 1 ? 'Tenés 1 propuesta esperando' : `Tenés ${esperando.length} propuestas esperando`} tu aprobación</h2><span class="badge b-warn">${monEsp.map(mo => conMoneda(mo, () => $$m(esperando.filter(l => (l.moneda_soc || 'PES') === mo).reduce((a, l) => a + (l.total || 0), 0)))).join(' · ')}</span></div></div>` : '';
-    $('#lista').innerHTML = aviso + (ls.length ? `<div class="lotes">${ls.map(l => conMoneda(l.moneda_soc, () => {
+    // 2.24.6: Argentina por un lado y los otros países por otro (con una línea que los separa), si hay de los dos
+    const esAR = (l) => /^\d{11}$/.test(String(l.cuit_empresa || ''));
+    const grupos = [['Argentina', ls.filter(esAR)], ['Otros países', ls.filter(l => !esAR(l))]].filter(g => g[1].length);
+    const tarjetas = (lista) => `<div class="lotes">${lista.map(l => conMoneda(l.moneda_soc, () => {
       const por = { gasto: l.t_gasto || 0, inversion: l.t_inversion || 0, materia_prima: l.t_materia_prima || 0 };
       return `<a class="lote-card ${l.estado === 'enviado' ? 'pend' : ''}" href="#/pago/${l.id}">
         <div class="lc-top"><div><b>${esc(l.empresa || fmtCuit(l.cuit_empresa))}</b><small>Pago del ${esc(fechaLarga(l.fecha_pago))} · #${l.id}</small></div>${badgeLote(l.estado)}</div>
         <div class="lc-monto">${$$m(l.total)}<small>${l.n} pago(s)${l.aprobado != null && ['aprobado', 'parcial', 'cerrado'].includes(l.estado) ? ` · aprobado ${$$m(l.aprobado)}` : ''}${l.por_pagar ? ` · <b>${l.por_pagar} por pagar</b>` : ''}</small></div>
         ${barraCategorias(por, l.total)}
         <div class="lc-cats">${Object.keys(CAT_PAGO).map(k => `<span>${dotCat(k)}${esc(nomCat(k))} <b>${$$corto(por[k])}</b></span>`).join('')}</div></a>`;
-    })).join('')}</div>` : `<div class="panel"><div class="vacio"><span class="grande">${dir ? 'No hay nada para aprobar' : 'Todavía no hay propuestas'}</span>${dir ? 'Cuando se te envíe una propuesta, recibirás un aviso por correo.' : 'Seleccioná “Nueva propuesta” para armar la primera.'}</div></div>`);
+    })).join('')}</div>`;
+    $('#lista').innerHTML = aviso + (ls.length ? (grupos.length > 1 ? grupos.map(([t, g]) => `<div class="lotes-grupo"><h2>${t}</h2><span class="muted small">${g.length === 1 ? '1 propuesta' : g.length + ' propuestas'}</span></div>${tarjetas(g)}`).join('') : tarjetas(ls)) : `<div class="panel"><div class="vacio"><span class="grande">${dir ? 'No hay nada para aprobar' : 'Todavía no hay propuestas'}</span>${dir ? 'Cuando se te envíe una propuesta, recibirás un aviso por correo.' : 'Seleccioná “Nueva propuesta” para armar la primera.'}</div></div>`);
   };
   $$('#seg button').forEach(b => b.onclick = () => { filtro = b.dataset.f; sessionStorage.setItem('prop_filtro', filtro); pintar(); });
   let oculto = false; try { oculto = !!localStorage.getItem('instalar_oculto'); } catch { /* sin storage */ }
