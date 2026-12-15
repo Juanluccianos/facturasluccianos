@@ -988,3 +988,8 @@ html, body { touch-action: manipulation; }
 .fechas-rap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .fechas-rap .btn.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 @media (max-width: 700px) { .cola-bar .campo-buscar { flex: 1 1 100%; } }
+
+/* 2.29.0: resumen de la carga de IBAN desde planilla */
+.kpis-mini { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 12px 0 4px; font-size: 13.5px; }
+.kpis-mini > span { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 4px 10px; white-space: nowrap; }
+.kpis-mini .txt-warn { color: var(--warn); }
