@@ -4234,50 +4234,57 @@ function hojasIban(wb) {
   }
   return out;
 }
+// Un solo archivo para todos los países: cada hoja con columna "IBAN" se asigna al país que dice su nombre
+// (o su primer encabezado): "IBANes ESPAÑA" → sociedades de España, "IBANes ITALIA" → Italia.
+const REG_DE_PAIS = { ITALIA: 'ITA', ESPANA: 'ESP', URUGUAY: 'U', 'ESTADOS UNIDOS': 'USA', USA: 'USA', CHILE: 'CL', PARAGUAY: 'PY', MARRUECOS: 'MAR' };
+function regionDeHoja(h) {
+  const t = `${sinTildes(h.nombre)} ${h.titulo}`;
+  const k = Object.keys(REG_DE_PAIS).find(p => new RegExp(`\\b${p}\\b`).test(t));
+  return k ? REG_DE_PAIS[k] : null;
+}
 function modalIbanPlanilla(alTerminar) {
-  const pais = sinTildes(paisDeSoc(socActual()));
-  modal(`<h2>Cargar IBAN desde Excel</h2><p class="muted">Planilla con la razón social y el IBAN de cada proveedor. Se vincula por razón social con los proveedores de Shares de todas las sociedades de ${esc(paisDeSoc(socActual()) || 'este país')}. Antes de guardar se muestra el detalle de los cambios.</p>
+  modal(`<h2>Cargar IBAN desde Excel</h2><p class="muted">Planilla con la razón social y el IBAN de cada proveedor, con una hoja por país (por ejemplo "IBANes ESPAÑA" e "IBANes ITALIA"). Se carga una sola vez: cada hoja se vincula por razón social con los proveedores de Shares de todas las sociedades de ese país. Antes de guardar se muestra el detalle de los cambios.</p>
     <label class="drop"><input type="file" id="f-iban" accept=".xlsx,.xls" hidden>Elegí el archivo Excel</label><div id="iban-paso"></div>`, {
     ancho: true,
     alMontar: (el, cerrar) => {
-      let filas = [], previa = null;
+      let lotes = [];   // [{ pais, nombrePais, filas, r }]
+      const cant = (n, uno, varios) => `<b>${n}</b> ${n === 1 ? uno : varios}`;
       const pintar = () => {
-        const r = previa;
         const fila = (x, chk) => `<tr>${chk ? `<td><label class="small"><input type="checkbox" data-rem="${esc(x.clave)}"> Reemplazar</label></td>` : ''}<td><b>${esc(x.razon)}</b>${x.razon !== x.razon_planilla ? `<small class="sub-celda muted">Planilla: ${esc(x.razon_planilla)}</small>` : ''}<small class="sub-celda muted">${esc(x.pais)} · N.º ${x.id}</small></td>${chk ? `<td class="mono small">${esc(x.iban_actual)}</td>` : ''}<td class="mono small">${esc(x.iban)}</td></tr>`;
-        $('#iban-paso', el).innerHTML = `<div class="kpis-mini">
-            <span><b>${r.nuevos.length}</b> ${r.nuevos.length === 1 ? 'IBAN nuevo' : 'IBAN nuevos'}</span><span><b>${r.iguales.length}</b> sin cambios</span><span class="${r.distintos.length ? 'txt-warn' : ''}"><b>${r.distintos.length}</b> con otro IBAN</span>
-            <span><b>${r.sin_iban.length}</b> sin IBAN en la planilla</span><span><b>${r.no_encontrados.length}</b> ${r.no_encontrados.length === 1 ? 'no encontrado' : 'no encontrados'} en Shares</span></div>
-          ${r.distintos.length ? `<h3 class="small" style="margin:14px 0 6px">Proveedores que ya tienen otro IBAN</h3><p class="small muted" style="margin:0 0 6px">Se mantiene el IBAN actual salvo que marques reemplazarlo.</p>
+        const bloque = (l) => { const r = l.r; return `<section style="margin-top:16px"><h3 style="margin:0 0 4px">${esc(l.nombrePais)} <span class="muted small">· hoja “${esc(l.hoja)}” · ${r.sociedades.length === 1 ? '1 sociedad' : r.sociedades.length + ' sociedades'}</span></h3>
+          <div class="kpis-mini"><span>${cant(r.nuevos.length, 'IBAN nuevo', 'IBAN nuevos')}</span><span>${cant(r.iguales.length, 'sin cambios', 'sin cambios')}</span><span class="${r.distintos.length ? 'txt-warn' : ''}">${cant(r.distintos.length, 'con otro IBAN', 'con otro IBAN')}</span>
+            <span>${cant(r.sin_iban.length, 'sin IBAN en la planilla', 'sin IBAN en la planilla')}</span><span>${cant(r.no_encontrados.length, 'no encontrado en Shares', 'no encontrados en Shares')}</span></div>
+          ${r.distintos.length ? `<p class="small muted" style="margin:8px 0 6px">Proveedores que ya tienen otro IBAN: se mantiene el actual salvo que marques reemplazarlo.</p>
             <div class="tabla-wrap" style="max-height:220px"><table><thead><tr><th>Reemplazar</th><th>Proveedor</th><th>IBAN actual</th><th>IBAN de la planilla</th></tr></thead><tbody>${r.distintos.map(x => fila(x, true)).join('')}</tbody></table></div>` : ''}
-          ${r.nuevos.length ? `<details style="margin-top:12px"><summary class="small"><b>${r.nuevos.length}</b> ${r.nuevos.length === 1 ? 'IBAN nuevo' : 'IBAN nuevos'}</summary><div class="tabla-wrap" style="max-height:220px"><table><thead><tr><th>Proveedor</th><th>IBAN</th></tr></thead><tbody>${r.nuevos.map(x => fila(x, false)).join('')}</tbody></table></div></details>` : ''}
-          ${r.no_encontrados.length ? `<details style="margin-top:8px"><summary class="small"><b>${r.no_encontrados.length}</b> ${r.no_encontrados.length === 1 ? 'razón social que no está' : 'razones sociales que no están'} en el padrón de Shares</summary><p class="small muted">Revisá que el nombre coincida con el de Shares o sumá el proveedor con "Buscar proveedores nuevos".</p><ul class="small">${r.no_encontrados.map(x => `<li>${esc(x.razon)}</li>`).join('')}</ul></details>` : ''}
-          ${r.sin_iban.length ? `<details style="margin-top:8px"><summary class="small"><b>${r.sin_iban.length}</b> ${r.sin_iban.length === 1 ? 'fila sin IBAN válido' : 'filas sin IBAN válido'}</summary><ul class="small">${r.sin_iban.map(x => `<li>${esc(x.razon)}: ${esc(x.dato)}</li>`).join('')}</ul></details>` : ''}
-          <div class="acciones" style="margin-top:14px"><button class="btn btn-negro" id="b-iban-ok">Guardar IBAN</button></div>`;
+          ${r.nuevos.length ? `<details style="margin-top:8px"><summary class="small">${cant(r.nuevos.length, 'IBAN nuevo', 'IBAN nuevos')}</summary><div class="tabla-wrap" style="max-height:220px"><table><thead><tr><th>Proveedor</th><th>IBAN</th></tr></thead><tbody>${r.nuevos.map(x => fila(x, false)).join('')}</tbody></table></div></details>` : ''}
+          ${r.no_encontrados.length ? `<details style="margin-top:6px"><summary class="small">${cant(r.no_encontrados.length, 'razón social que no está', 'razones sociales que no están')} en el padrón de Shares</summary><p class="small muted">Revisá que el nombre coincida con el de Shares o sumá el proveedor con "Buscar proveedores nuevos".</p><ul class="small">${r.no_encontrados.map(x => `<li>${esc(x.razon)}</li>`).join('')}</ul></details>` : ''}
+          ${r.sin_iban.length ? `<details style="margin-top:6px"><summary class="small">${cant(r.sin_iban.length, 'fila sin IBAN válido', 'filas sin IBAN válido')}</summary><ul class="small">${r.sin_iban.map(x => `<li>${esc(x.razon)}: ${esc(x.dato)}</li>`).join('')}</ul></details>` : ''}</section>`; };
+        $('#iban-paso', el).innerHTML = lotes.map(bloque).join('') + `<div class="acciones" style="margin-top:16px"><button class="btn btn-negro" id="b-iban-ok">Guardar IBAN</button></div>`;
         $('#b-iban-ok', el).onclick = () => conBoton($('#b-iban-ok', el), async () => {
           const reemplazar = $$('[data-rem]', el).filter(c => c.checked).map(c => c.dataset.rem);
-          const n = await api('/api/ext/proveedores/iban-planilla', { method: 'POST', body: { pais: S.soc, filas, aplicar: true, reemplazar } });
-          cerrar(); toast(`${n.aplicados === 1 ? '1 IBAN guardado' : n.aplicados + ' IBAN guardados'}${n.pagos_completados ? ` · ${n.pagos_completados === 1 ? '1 pago pendiente completado' : n.pagos_completados + ' pagos pendientes completados'}` : ''}`);
+          let ap = 0, pg = 0;
+          for (const l of lotes) { const n = await api('/api/ext/proveedores/iban-planilla', { method: 'POST', body: { pais: l.pais, filas: l.filas, aplicar: true, reemplazar } }); ap += n.aplicados || 0; pg += n.pagos_completados || 0; }
+          cerrar(); toast(`${ap === 1 ? '1 IBAN guardado' : ap + ' IBAN guardados'}${pg ? ` · ${pg === 1 ? '1 pago pendiente completado' : pg + ' pagos pendientes completados'}` : ''}`);
           alTerminar && alTerminar();
         });
       };
-      const previsualizar = (hoja) => conBoton(null, async () => {
-        filas = hoja.datos;
-        previa = await api('/api/ext/proveedores/iban-planilla', { method: 'POST', body: { pais: S.soc, filas } });
+      $('#f-iban', el).onchange = (e) => conBoton(null, async () => {
+        if (!window.XLSX) throw new Error('No cargó la librería de Excel. Revisá la conexión.');
+        const wb = XLSX.read(await e.target.files[0].arrayBuffer(), { type: 'array' });
+        const hojas = hojasIban(wb);
+        if (!hojas.length) throw new Error('No se encontró ninguna hoja con una columna "IBAN".');
+        lotes = []; const sinSoc = [];
+        for (const h of hojas) {
+          const reg = regionDeHoja(h) || (hojas.length === 1 ? regionDeSigla(S.soc) : null);
+          const soc = (S.socs || []).find(s => regionDeSigla(s.sigla) === reg && s.sigla !== 'ARGENTINA');
+          if (!soc) { sinSoc.push(h.nombre); continue; }
+          const r = await api('/api/ext/proveedores/iban-planilla', { method: 'POST', body: { pais: soc.sigla, filas: h.datos } });
+          lotes.push({ pais: soc.sigla, nombrePais: PAIS_REG[reg] || reg, hoja: h.nombre, filas: h.datos, r });
+        }
+        if (!lotes.length) throw new Error('Ninguna hoja corresponde a un país de tus sociedades. El nombre de la hoja tiene que decir el país (por ejemplo "IBANes ESPAÑA").');
         pintar();
+        if (sinSoc.length) $('#iban-paso', el).insertAdjacentHTML('afterbegin', `<p class="small muted" style="margin:12px 0 0">No se usaron: ${sinSoc.map(esc).join(', ')} (no corresponden a un país de tus sociedades).</p>`);
       });
-      $('#f-iban', el).onchange = async (e) => {
-        try {
-          if (!window.XLSX) throw new Error('No cargó la librería de Excel. Revisá la conexión.');
-          const wb = XLSX.read(await e.target.files[0].arrayBuffer(), { type: 'array' });
-          const hojas = hojasIban(wb);
-          if (!hojas.length) throw new Error('No se encontró ninguna hoja con una columna "IBAN".');
-          const propia = hojas.find(h => sinTildes(h.nombre).includes(pais) || h.titulo === pais);
-          if (hojas.length === 1 || propia) return previsualizar(propia || hojas[0]);
-          $('#iban-paso', el).innerHTML = `<div class="campo"><label for="sel-hoja">Hoja</label><select id="sel-hoja">${hojas.map((h, i) => `<option value="${i}">${esc(h.nombre)} (${h.datos.length} filas)</option>`).join('')}</select></div>
-            <div class="acciones"><button class="btn btn-negro" id="b-hoja">Continuar</button></div>`;
-          $('#b-hoja', el).onclick = () => previsualizar(hojas[Number($('#sel-hoja', el).value)]);
-        } catch (err) { toast(err.message, true); }
-      };
     },
   });
 }
