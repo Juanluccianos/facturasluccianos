@@ -554,13 +554,14 @@ function shell(ruta) {
       <nav class="nav" aria-label="Secciones">
         ${dir ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('pagos-resueltos', 'check', 'Ya resueltas')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
         ${it('tablero', 'home', 'Inicio')}
-        <div class="grp-t">Trabajo</div>
+        <div class="grp-t">Facturas</div>
         ${it('bandeja', 'inbox', 'Para revisar', '<span class="cnt hot" data-cnt="revisar"></span>')}
         ${it('no-facturas', 'doc', 'No son facturas', '<span class="cnt" data-cnt="nofact"></span>')}
         ${puede('aprobador') ? it('shares', 'send', 'Enviar a Shares', '<span class="cnt" data-cnt="lista"></span>') : ''}
         ${it('facturas', 'doc', 'Todas las facturas')}
+        <div class="grp-t">Pagos</div>
         ${it('pagos', 'calendar', 'Agenda de pagos')}
-        ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas de pago', '<span class="cnt" data-cnt="pagos"></span>') : ''}
+        ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas', '<span class="cnt" data-cnt="pagos"></span>') : ''}
         ${puede('admin') ? it('tesoreria', 'check', 'Pagos a realizar') : ''}
         ${puede('admin') ? it('analisis-pagos', 'chart', 'Análisis de pagos') : ''}
         <div class="grp-t">Datos</div>
@@ -3564,12 +3565,13 @@ function shellExt(ruta) {
       <nav class="nav" aria-label="Secciones">
         ${dir ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('pagos-resueltos', 'check', 'Ya resueltas')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
         ${it('x/inicio', 'home', 'Inicio')}
-        <div class="grp-t">Trabajo</div>
+        <div class="grp-t">Facturas</div>
         ${it('x/bandeja', 'inbox', 'Para revisar', '<span class="cnt hot" data-cnt="xrevisar"></span>')}
         ${puede('aprobador') ? it('x/shares', 'send', 'Enviar a Shares', '<span class="cnt" data-cnt="xlista"></span>') : ''}
         ${it('x/facturas', 'doc', 'Todas las facturas')}
+        <div class="grp-t">Pagos</div>
         ${it('pagos', 'calendar', 'Agenda de pagos')}
-        ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas de pago', '<span class="cnt" data-cnt="pagos"></span>') : ''}
+        ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas', '<span class="cnt" data-cnt="pagos"></span>') : ''}
         ${puede('admin') ? it('tesoreria', 'check', 'Pagos a realizar') : ''}
         ${puede('admin') ? it('analisis-pagos', 'chart', 'Análisis de pagos') : ''}
         <div class="grp-t">Datos</div>

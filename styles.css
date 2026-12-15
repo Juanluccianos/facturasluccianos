@@ -981,3 +981,6 @@ html, body { touch-action: manipulation; }
 }
 .res-tit { margin-top: 22px; }
 .lotes + .res-lista, .res-tit + .res-lista { margin-top: 0; }
+/* 2.27.3: los nombres del menú no se parten en dos renglones (con contador, el activo en negrita se partía) */
+.side .nav a > span:not(.cnt) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side .nav a .cnt { flex: none; }
