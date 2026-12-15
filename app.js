@@ -334,6 +334,7 @@ const ICO = {
   arrow: svgI('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   back: svgI('<path d="M19 12H5M11 18l-6-6 6-6"/>'),
   user: svgI('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>'),
+  edit: svgI('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   copy: svgI('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'),
   shield: svgI('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>'),
   calc: svgI('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/>'),
@@ -4305,7 +4306,8 @@ async function vistaExtProveedores(el) {
       ${p.estado && p.estado !== 'completo' && p.estado !== 'sin_armar' ? ` <span class="muted small">· va por el N.º ${p.proximo_id}; sigue solo cada 5 minutos</span>` : ''}${p.terminado_at ? ` <span class="muted small">· última vez ${fmtFH(p.terminado_at)}</span>` : ''}</p>
       ${p.error ? `<p class="small txt-warn" style="margin:6px 0 0">Último aviso: ${esc(p.error)}</p>` : ''}`;
     $('#tb').innerHTML = r.proveedores.length ? r.proveedores.map(x => `<tr><td class="mono">${x.id}</td><td><b>${esc(x.razon_social)}</b></td><td class="mono">${esc(x.nif || '—')}</td>
-      <td>${x.iban ? `<span class="mono">${esc(x.iban)}</span> <button class="btn-link" data-copiar="${esc(x.iban)}">copiar</button>${x.iban_at ? `<small class="sub-celda">${({ comprobante: 'del comprobante del último pago', pago: 'usado en el último pago', manual: 'cargado a mano', planilla: 'cargado desde planilla' })[x.iban_origen] || 'actualizado'}, ${fmtF(x.iban_at)}</small>` : ''}` : '<span class="muted small">sin cargar</span>'}${puede('aprobador') ? ` <button class="btn-link" data-iban="${x.id}">${x.iban ? 'cambiar' : 'cargar'}</button>` : ''}</td>
+      <td>${(() => { const ori = x.iban && x.iban_at ? `${({ comprobante: 'Del comprobante del último pago', pago: 'Usado en el último pago', manual: 'Cargado a mano', planilla: 'Cargado desde planilla' })[x.iban_origen] || 'Actualizado'}, ${fmtF(x.iban_at)}` : '';
+        return `<span class="iban-celda">${x.iban ? `<span class="mono" title="${esc(ori)}">${esc(x.iban)}</span><button type="button" class="iban-ic" data-copiar="${esc(x.iban)}" title="Copiar IBAN" aria-label="Copiar IBAN">${ICO.copy}</button>` : '<span class="muted">—</span>'}${puede('aprobador') ? `<button type="button" class="iban-ic" data-iban="${x.id}" title="${x.iban ? 'Cambiar IBAN' : 'Cargar IBAN'}" aria-label="${x.iban ? 'Cambiar IBAN' : 'Cargar IBAN'}">${ICO.edit}</button>` : ''}</span>`; })()}</td>
       <td class="small muted">${esc({ padron: 'Recorrido del padrón', impagas: 'Por sus facturas impagas', manual: 'Agregado a mano' }[x.origen] || x.origen || '')}</td></tr>`).join('')
       : `<tr><td colspan="5" class="vacio">${q ? 'Sin resultados.' : 'Todavía no hay proveedores: el padrón se está armando.'}</td></tr>`;
     $$('#tb [data-copiar]').forEach(b => b.onclick = () => copiar(b.dataset.copiar));

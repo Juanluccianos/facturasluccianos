@@ -993,3 +993,10 @@ html, body { touch-action: manipulation; }
 .kpis-mini { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 12px 0 4px; font-size: 13.5px; }
 .kpis-mini > span { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 4px 10px; white-space: nowrap; }
 .kpis-mini .txt-warn { color: var(--warn); }
+/* 2.29.1: IBAN del proveedor en un renglón (origen en el tooltip) */
+.iban-celda { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.iban-celda .mono { margin-right: 2px; }
+.iban-ic { width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); display: inline-grid; place-items: center; cursor: pointer; }
+.iban-ic:hover { background: var(--surface-2); color: var(--text); }
+.iban-ic svg { width: 15px; height: 15px; }
+@media (max-width: 600px) { .iban-celda { white-space: normal; flex-wrap: wrap; justify-content: flex-end; } }
