@@ -1000,3 +1000,6 @@ html, body { touch-action: manipulation; }
 .iban-ic:hover { background: var(--surface-2); color: var(--text); }
 .iban-ic svg { width: 15px; height: 15px; }
 @media (max-width: 600px) { .iban-celda { white-space: normal; flex-wrap: wrap; justify-content: flex-end; } }
+/* 2.29.3: "Comprobante" con su ícono en un solo renglón */
+.link-comp { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; vertical-align: middle; }
+.link-comp svg { width: 14px; height: 14px; flex: none; }

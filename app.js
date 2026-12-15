@@ -2801,7 +2801,7 @@ async function vistaLote(el, id) {
   const filaItem = (it) => {
     const sel = ap.sel.has(it.id);
     const decision = it.decision ? `<span class="badge ${it.decision === 'aprobado' ? 'b-ok' : 'b-critica'}">${it.decision === 'aprobado' ? 'Aprobado' : 'Observado'}</span>` : '';
-    const pagado = it.pagado_at ? `<span class="badge b-cargada">Pagado ${fmtF(it.pagado_at)}</span>${it.pago_medio || it.pago_ref ? `<small class="muted">${esc(it.pago_medio || '')}${it.pago_ref ? ' · ' + esc(it.pago_ref) : ''}</small>` : ''}${it.comprobante_file_id ? ` <button class="btn-link small" data-comp="${it.id}" title="${esc(it.comprobante_nombre || '')}">${ICO.doc}Comprobante</button>` : ''}` : '';
+    const pagado = it.pagado_at ? `<span class="badge b-cargada">Pagado ${fmtF(it.pagado_at)}</span>${it.pago_medio || it.pago_ref ? `<small class="muted">${esc(it.pago_medio || '')}${it.pago_ref ? ' · ' + esc(it.pago_ref) : ''}</small>` : ''}${it.comprobante_file_id ? ` <button class="btn-link small link-comp" data-comp="${it.id}" title="${esc(it.comprobante_nombre || '')}">${ICO.doc}Comprobante</button>` : ''}` : '';
     const puedePagar = d.puede.pagar && it.decision === 'aprobado' && !it.pagado_at;
     const vencida = it.fecha_vto && it.fecha_vto < L.fecha_pago;
     return `<div class="fl ${aprobando && !sel ? 'apagada' : ''} ${it.alertas?.some(a => a.grave) ? 'grave' : ''}" data-item="${it.id}">
@@ -4518,7 +4518,7 @@ async function vistaTesoreria(el) {
     </section>`).join('') : `<div class="panel"><div class="vacio"><span class="grande">Nada para pagar</span>Cuando el Director apruebe una propuesta, aparece acá y te llega un mail.</div></div>`}
     <div class="panel"><div class="panel-titulo"><h2>Pagados en los últimos 45 días</h2></div>
       ${r.pagados.length ? `<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Sociedad</th><th>Proveedor</th><th>Referencia</th><th class="num">Importe</th><th></th></tr></thead><tbody>
-        ${r.pagados.map(p => `<tr><td class="mono">${fmtF(p.pagado_at)}</td><td>${esc(p.sociedad)}</td><td>${esc(p.proveedor || '—')}<small class="sub-celda">${esc(p.concepto || '')}</small></td><td class="small">${esc(p.pago_ref || '—')}</td><td class="num">${plataTeso(p.moneda_pago || p.moneda_soc, p.importe_pago ?? p.importe)}</td><td style="text-align:right;white-space:nowrap">${p.comprobante_nombre ? `<button class="btn-link small" data-comp="${p.id}" title="${esc(p.comprobante_nombre)}">${ICO.doc}Comprobante</button>` : ''}</td></tr>`).join('')}
+        ${r.pagados.map(p => `<tr><td class="mono">${fmtF(p.pagado_at)}</td><td>${esc(p.sociedad)}</td><td>${esc(p.proveedor || '—')}<small class="sub-celda">${esc(p.concepto || '')}</small></td><td class="small">${esc(p.pago_ref || '—')}</td><td class="num">${plataTeso(p.moneda_pago || p.moneda_soc, p.importe_pago ?? p.importe)}</td><td style="text-align:right;white-space:nowrap">${p.comprobante_nombre ? `<button class="btn-link small link-comp" data-comp="${p.id}" title="${esc(p.comprobante_nombre)}">${ICO.doc}Comprobante</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="vacio">Todavía no hay pagos marcados.</div>'}</div>`;
   $$('[data-copiar]', el).forEach(b => b.onclick = () => copiar(b.dataset.copiar));
   $$('[data-pdf]', el).forEach(b => b.onclick = () => abrirPdfFactura(Number(b.dataset.pdf)));
