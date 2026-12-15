@@ -1541,7 +1541,9 @@ function conectarFactura(el, r) {
   const brz = $('#b-rechazar');
   if (brz) brz.onclick = async () => {
     const motivo = await pedirTexto({ titulo: 'Rechazar factura', ayuda: 'No se borra: queda registrada como rechazada con este motivo.', etiqueta: 'Motivo', boton: 'Rechazar' });
-    if (motivo) conBoton(brz, async () => { recargar(await api(`/api/facturas/${id}/rechazar`, { method: 'POST', body: { motivo } })); toast('Factura rechazada'); });
+    // 2.30.0: se vuelve a la bandeja al instante; el rechazo se guarda por detrás
+    if (motivo) { toast('Factura rechazada'); S.cnt = null; location.hash = '#/bandeja';
+      api(`/api/facturas/${id}/rechazar`, { method: 'POST', body: { motivo } }).catch(e => toast(`No se rechazó la factura #${id}: ${e.message}`, true)); }
   };
   const bre = $('#b-reabrir');
   if (bre) bre.onclick = () => conBoton(bre, async () => recargar(await api(`/api/facturas/${id}/reabrir`, { method: 'POST' })));
@@ -1549,7 +1551,8 @@ function conectarFactura(el, r) {
   if (bac) bac.onclick = async () => {
     const msj = await pedirTexto({ titulo: 'Pedir aclaración al proveedor', ayuda: 'Se responde el mismo hilo de mail desde la casilla de facturas.', etiqueta: 'Mensaje', boton: 'Enviar mail', minimo: 10,
       valor: `Hola, recibimos la factura ${TIPOS[r.datos?.comprobante?.tipo_arca] || ''} ${r.datos ? nroCbte({ pto_vta: r.datos.comprobante?.pto_vta, numero: r.datos.comprobante?.numero }) : ''}. Necesitamos que nos confirmen: ` });
-    if (msj) conBoton(bac, async () => { recargar(await api(`/api/facturas/${id}/aclaracion`, { method: 'POST', body: { mensaje: msj } })); toast('Mail enviado'); });
+    if (msj) { toast('Enviando el mail al proveedor…');
+      api(`/api/facturas/${id}/aclaracion`, { method: 'POST', body: { mensaje: msj } }).then(n => { toast('Mail enviado al proveedor'); if (location.hash === `#/factura/${id}`) recargar(n); }).catch(e => toast('No se envió el mail: ' + e.message, true)); }
   };
   const ben = $('#b-enviar');
   if (ben) ben.onclick = () => conBoton(ben, async () => {
@@ -1557,7 +1560,7 @@ function conectarFactura(el, r) {
     const res = await api('/api/shares/encolar', { method: 'POST', body: { ids: [id] } });
     if (res.encoladas.length) toast('En cola: se enviará en segundo plano');
     else toast(res.rechazadas[0]?.message || 'No se pudo encolar', true);
-    recargar(await api('/api/facturas/' + id));
+    S.cnt = null; api('/api/facturas/' + id).then(n => { if (location.hash === `#/factura/${id}`) recargar(n); }).catch(() => null);
   });
   $$('[data-aceptar]', el).forEach(b => b.onclick = async () => {
     const comentario = await pedirTexto({ titulo: `Aceptar ${b.dataset.aceptar}`, ayuda: 'La factura sigue el circuito con esta excepción aceptada. Queda registrado quién y por qué.', boton: 'Aceptar excepción' });
@@ -1590,24 +1593,28 @@ async function vistaShares(el) {
     <tbody>${r.facturas.length ? r.facturas.map(f => `<tr data-id="${f.id}"><td><input type="checkbox" data-sel="${f.id}" data-total="${f.total || 0}"></td>${filasFacturas([f], { conExc: false }).replace(/^<tr[^>]*>/, '').replace(/<\/tr>$/, '')}${celdaCuenta(f)}</tr>`).join('') : '<tr><td colspan="9" class="vacio">No hay comprobantes listos para enviar.</td></tr>'}</tbody></table></div></div>
     <div id="resultado"></div>`;
   const existe = (v) => !S.cuentas?.length || S.cuentas.some(c => String(c.codigo_concepto) === String(v).trim());
-  const cambiar = async (ids, cod) => {
-    const res = await api('/api/facturas/cuenta', { method: 'POST', body: { ids, codigo_concepto: Number(cod) } });
-    const mal = res.resultados.filter(x => !x.ok || x.estado !== 'lista');
-    toast(mal.length ? `Cuenta ${cod} guardada. ${mal.length} quedaron con observaciones.` : `✓ Cuenta ${cod} en ${plu(ids.length, 'factura', 'facturas')}`, !!mal.length);
-    if (mal.some(x => x.estado && x.estado !== 'lista')) await vistaShares(el);
-    else ids.forEach(id => { const s = $(`[data-den="${id}"]`); if (s) s.textContent = `${res.cuenta?.denominacion || nombreCuenta(cod)} · elegida`; const i = $(`[data-cta="${id}"]`); if (i) i.value = cod; });
+  // 2.30.0: la cuenta se ve cambiada al instante; se guarda y revalida por detrás. Si alguna queda con observaciones, se avisa y se actualiza la lista.
+  const cambiar = (ids, cod, antes = {}) => {
+    ids.forEach(id => { const s = $(`[data-den="${id}"]`); if (s) s.textContent = `${nombreCuenta(cod) || ''} · elegida`; const i = $(`[data-cta="${id}"]`); if (i) { i.value = cod; i.dataset.ant = cod; } });
+    toast(`Cuenta ${cod} en ${plu(ids.length, 'factura', 'facturas')}`);
+    api('/api/facturas/cuenta', { method: 'POST', body: { ids, codigo_concepto: Number(cod) } }).then(res => {
+      const mal = res.resultados.filter(x => !x.ok || x.estado !== 'lista');
+      if (mal.length) { toast(`Cuenta ${cod} guardada. ${plu(mal.length, 'factura quedó', 'facturas quedaron')} con observaciones.`, true); if (location.hash.includes('shares')) vistaShares(el); }
+    }).catch(e => {
+      toast('No se guardó la cuenta: ' + e.message, true);
+      ids.forEach(id => { const i = $(`[data-cta="${id}"]`); if (i && antes[id] !== undefined) { i.value = antes[id]; i.dataset.ant = antes[id]; const s = $(`[data-den="${id}"]`); if (s) s.textContent = nombreCuenta(antes[id]) || 'Sin cuenta'; } });
+    });
   };
   $$('[data-obs]').forEach(b => b.onclick = async () => {
     const f = r.facturas.find(x => String(x.id) === b.dataset.obs);
     const v = await pedirTexto({ titulo: 'Observaciones para Shares', ayuda: 'Se agregan al comienzo de las observaciones del comprobante en Shares, antes del número de comprobante y la referencia a la app. Máximo 150 caracteres. Dejalo vacío para quitarlas.', etiqueta: 'Observaciones', boton: 'Guardar', minimo: 0, valor: f?.obs_shares || '' });
     if (v === null) return;
-    try {
-      const x = await api(`/api/facturas/${b.dataset.obs}/observaciones`, { method: 'POST', body: { texto: v.slice(0, 150) } });
-      if (f) f.obs_shares = x.observaciones;
-      b.textContent = x.observaciones ? 'Obs.: ' + x.observaciones.slice(0, 28) + (x.observaciones.length > 28 ? '…' : '') : '+ Observaciones';
-      b.title = x.observaciones || 'Agregar observaciones para Shares';
-      toast(x.observaciones ? 'Observaciones guardadas' : 'Observaciones eliminadas');
-    } catch (e) { toast(e.message, true); }
+    const pinta = (o) => { b.textContent = o ? 'Obs.: ' + o.slice(0, 28) + (o.length > 28 ? '…' : '') : '+ Observaciones'; b.title = o || 'Agregar observaciones para Shares'; };
+    const ant = f?.obs_shares || '', nuevo = v.trim().slice(0, 150);
+    if (f) f.obs_shares = nuevo; pinta(nuevo); toast(nuevo ? 'Observaciones guardadas' : 'Observaciones eliminadas');
+    api(`/api/facturas/${b.dataset.obs}/observaciones`, { method: 'POST', body: { texto: nuevo } })
+      .then(x => { if (f) f.obs_shares = x.observaciones; pinta(x.observaciones || ''); })
+      .catch(e => { if (f) f.obs_shares = ant; pinta(ant); toast('No se guardaron las observaciones: ' + e.message, true); });
   });
   $$('[data-cta]').forEach(inp => {
     inp.onclick = (e) => e.stopPropagation();
@@ -1616,18 +1623,16 @@ async function vistaShares(el) {
       const v = inp.value.trim();
       if (!v || v === inp.dataset.ant) return;
       if (!existe(v)) { toast(`La cuenta ${v} no está en el plan`, true); inp.value = inp.dataset.ant || ''; return; }
-      inp.disabled = true;
-      try { await cambiar([Number(inp.dataset.cta)], v); inp.dataset.ant = v; } catch (e) { toast(e.message, true); inp.value = inp.dataset.ant || ''; }
-      inp.disabled = false;
+      cambiar([Number(inp.dataset.cta)], v, { [inp.dataset.cta]: inp.dataset.ant || '' });
     };
     inp.oninput = () => { const s = $(`[data-den="${inp.dataset.cta}"]`); if (s && existe(inp.value) && inp.value) s.textContent = nombreCuenta(inp.value); };
   });
-  $('#b-lote').onclick = () => conBoton($('#b-lote'), async () => {
+  $('#b-lote').onclick = () => {
     const v = $('#lote-cta').value.trim();
     const ids = $$('[data-sel]:checked').map(c => Number(c.dataset.sel));
     if (!v || !existe(v)) return toast('Elegí una cuenta del plan', true);
-    await cambiar(ids, v);
-  });
+    cambiar(ids, v, Object.fromEntries(ids.map(id => [id, $(`[data-cta="${id}"]`)?.value || ''])));
+  };
   const info = () => {
     const sel = $$('[data-sel]:checked');
     const tot = sel.reduce((a, x) => a + Number(x.dataset.total), 0);
@@ -2498,7 +2503,7 @@ function linkWhatsapp(d) {
 }
 function modalAvisoEnviado(d, aviso) {
   modal(`<h2>Propuesta enviada</h2>
-    <p class="muted">${aviso ? esc(aviso) : 'El Director recibió un correo (sin importes). Para agilizar la aprobación podés avisarle por WhatsApp: el mensaje tampoco incluye importes, solo el enlace.'}</p>
+    <p class="muted">${aviso ? esc(aviso) : 'Se le envía un correo al Director (sin importes). Para agilizar la aprobación podés avisarle por WhatsApp: el mensaje tampoco incluye importes, solo el enlace.'}</p>
     <div class="acciones"><a class="btn btn-acento" target="_blank" rel="noopener" href="${esc(linkWhatsapp(d))}">${ICO.chat}Avisar por WhatsApp</a><button class="btn" id="b-cerrar-av">Listo</button></div>
     ${d.config?.director_whatsapp ? '' : '<p class="small muted" style="margin-top:12px">Sugerencia: registrá el celular del Director en Propuestas de pago → Ajustes para enviarle el mensaje directamente.</p>'}`,
   { alMontar: (m, cerrar) => { $('#b-cerrar-av', m).onclick = cerrar; } });
@@ -2896,7 +2901,7 @@ async function vistaLote(el, id) {
   if (d.puede.editar) acciones.push(`<button class="btn btn-rojo" id="b-del">Borrar</button>`);
   if (!esDirector() && R.aprobado) acciones.push(`<button class="btn" id="b-csv">${ICO.doc}Exportar aprobados</button>`);
 
-  el.innerHTML = `<div class="encabezado"><div><div class="acciones" style="margin-bottom:6px"><a class="btn btn-ghost btn-chico" href="#/propuestas">${ICO.back}${esDirector() ? 'Aprobar pagos' : 'Propuestas'}</a></div>
+  el.innerHTML = `${d.aviso_mail ? `<div class="panel panel-pad txt-warn" style="margin-bottom:12px;border-color:var(--warn);display:flex;gap:8px;align-items:center">${ICO.alert}<span>${esc(d.aviso_mail)}</span></div>` : ''}<div class="encabezado"><div><div class="acciones" style="margin-bottom:6px"><a class="btn btn-ghost btn-chico" href="#/propuestas">${ICO.back}${esDirector() ? 'Aprobar pagos' : 'Propuestas'}</a></div>
       <h1>${esc(L.empresa || fmtCuit(L.cuit_empresa))} · ${esc(fechaLarga(L.fecha_pago))}</h1>
       <p>${badgeLote(L.estado)} &nbsp;Propuesta #${L.id} · armada por ${quien(L.creado_por)}${L.enviado_at ? ` · enviada ${fmtFH(L.enviado_at)}` : ''}${L.resuelto_at ? ` · resuelta por ${L.resuelto_nombre ? esc(L.resuelto_nombre) : quien(L.resuelto_por)} ${fmtFH(L.resuelto_at)}` : ''}</p></div>
       ${acciones.length ? `<div class="acciones">${acciones.join('')}</div>` : ''}</div>
@@ -2937,7 +2942,7 @@ async function vistaLote(el, id) {
       const msg = `¿Confirmás?\n\nAprobás ${plu(ap.sel.size, 'pago', 'pagos')} por ${$$m(totalSel())}${ap.sel.size < d.items.length ? ` y observás ${d.items.length - ap.sel.size}` : ''}.` + (graves.length ? `\n\nAtención: ${graves.length} de los aprobados tienen alerta de ${L.cuenta_banco || 'CBU'}.` : '');
       if (!await confirmar(msg)) return;
       const r = await api(`/api/pagos/lotes/${L.id}/resolver`, { method: 'POST', body: { aprobados: [...ap.sel], comentarios: ap.coment, comentario: ap.general.trim(), app_url: appUrl() } });
-      toast(r.aviso || 'Propuesta resuelta. Se notificó por correo.', !!r.aviso);
+      toast(r.aviso || 'Propuesta resuelta. Se envía el aviso por correo.', !!r.aviso);
       router();
     });
   const conectarAp = () => {
@@ -3358,8 +3363,11 @@ async function vistaNoFacturas(el) {
     $('#nf-cab').innerHTML = `<div class="nf-cab-t"><b title="${esc(f.archivo_nombre || '')}">${esc(f.archivo_nombre || 'archivo #' + f.id)}</b>
         <small>${de(f.mail_from)} · ${fmtFH(f.recibido_at)} · ${esc(corto(f.rechazo_motivo) || 'Sin CAE ni QR')}</small></div>
       <div class="acciones">${puede('carga') ? `<button class="btn btn-chico" id="nf-es">${ICO.check}Es factura</button>` : ''}${puede('aprobador') ? `<button class="btn btn-chico btn-negro" id="nf-desc">Descartar</button>` : ''}</div>`;
-    const be = $('#nf-es'); if (be) be.onclick = () => conBoton(be, async () => { await api(`/api/facturas/${f.id}/es-factura`, { method: 'POST', body: {} }); toast('En cola para una nueva lectura con IA'); quitar([f.id]); });
-    const bd = $('#nf-desc'); if (bd) bd.onclick = () => conBoton(bd, async () => { await api('/api/facturas/descartar', { method: 'POST', body: { ids: [f.id] } }); quitar([f.id]); });
+    // 2.30.0: sale de la lista al instante y se guarda por detrás; si falla, vuelve
+    const alInstanteNf = (txt, pedir) => { const copia = { ...f }; quitar([f.id]); toast(txt);
+      pedir().catch(e => { r.facturas.push(copia); pintar(false); toast('No se guardó: ' + e.message, true); }); };
+    const be = $('#nf-es'); if (be) be.onclick = () => alInstanteNf('En cola para una nueva lectura con IA', () => api(`/api/facturas/${f.id}/es-factura`, { method: 'POST', body: { liviano: true } }));
+    const bd = $('#nf-desc'); if (bd) bd.onclick = () => alInstanteNf('Descartado', () => api('/api/facturas/descartar', { method: 'POST', body: { ids: [f.id] } }));
   };
   const pintar = (conPdf) => {
     const fs = filtradas();
@@ -3378,8 +3386,9 @@ async function vistaNoFacturas(el) {
   if (bt) bt.onclick = () => conBoton(bt, async () => {
     const fs = filtradas();
     if (!fs.length || !await confirmar(`¿Descartar ${plu(fs.length, 'archivo', 'archivos')}? Quedarán rechazados con el motivo “no es factura” y podrán reabrirse desde Todas las facturas.`, { boton: 'Descartar', peligro: true })) return;
-    const x = await api('/api/facturas/descartar', { method: 'POST', body: { ids: fs.map(f => f.id) } });
-    toast(`Descartados: ${x.descartadas}`); quitar(fs.map(f => f.id));
+    const copia = fs.map(f => ({ ...f }));
+    quitar(fs.map(f => f.id)); toast(`Descartados: ${fs.length}`);
+    api('/api/facturas/descartar', { method: 'POST', body: { ids: copia.map(f => f.id) } }).catch(e => { r.facturas.push(...copia); pintar(false); toast('No se guardó: ' + e.message, true); });
   });
   pintar(true);
 }
@@ -3794,17 +3803,19 @@ async function vistaExtFacturas(el, modo = 'todas') {
   if ($('#b-env-todas')) $('#b-env-todas').onclick = async () => {
     const listas = lista.filter(f => f.estado === 'ext_lista');
     if (!await confirmar(`Se envían ${listas.length} facturas a Shares, de a una. Antes de cada una se controla en vivo que no esté ya cargada.`, { boton: 'Enviar a Shares' })) return;
-    const b = $('#b-env-todas');
-    await conBoton(b, async () => {
+    // 2.30.0: se envían por detrás (de a una); se puede seguir trabajando y al terminar se avisa
+    toast(`Enviando ${plu(listas.length, 'factura', 'facturas')} a Shares en segundo plano`);
+    const b = $('#b-env-todas'); if (b) { b.disabled = true; b.textContent = 'Enviando…'; }
+    (async () => {
       let ok = 0; const mal = [];
       for (const f of listas) {
         try { const r = await api(`/api/ext/facturas/${f.id}/enviar`, { method: 'POST' }); if (r.ok) ok++; else mal.push(`#${f.id}: ${r.mensaje}`); }
         catch (e) { mal.push(`#${f.id}: ${e.message}`); if (/HTTP 429|Shares no acept/.test(e.message)) break; }
       }
-      toast(`${plu(ok, 'cargada', 'cargadas')} en Shares${mal.length ? ` · ${mal.length} con problema` : ''}`, !!mal.length);
+      toast(`${plu(ok, 'factura cargada', 'facturas cargadas')} en Shares${mal.length ? ` · ${mal.length} con problema` : ''}`, !!mal.length);
       if (mal.length) modal(`<h2>Algunas no se enviaron</h2><ul class="small">${mal.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
-    });
-    S.cnt = null; cargar(); contadoresExt();
+      S.cnt = null; if (b?.isConnected) cargar(); contadoresExt();
+    })();
   };
   await cargar();
 }
@@ -4184,11 +4195,13 @@ function conectarFacturaExt(el, r) {
   const be = $('#b-enviar', el);
   if (be) be.onclick = async () => {
     if (!await confirmar('Se envía a Shares ahora. Antes se controla en vivo que no esté ya cargada.', { boton: 'Enviar a Shares' })) return;
-    await conBoton(be, async () => {
-      if ($('#b-guardar', el)) await guardar();
-      const res = await api(`/api/ext/facturas/${f.id}/enviar`, { method: 'POST' });
-      toast(res.mensaje, !res.ok); S.cnt = null; recargar();
-    });
+    // 2.30.0: se envía por detrás y se vuelve a la lista; el resultado llega como aviso
+    try { if ($('#b-guardar', el)) await guardar(); } catch (e) { return toast(e.message, true); }
+    toast(`Enviando la factura #${f.id} a Shares…`); S.cnt = null;
+    const volver = '#/x/shares'; location.hash = volver;
+    api(`/api/ext/facturas/${f.id}/enviar`, { method: 'POST' })
+      .then(res => { toast(`Factura #${f.id}: ${res.mensaje}`, !res.ok); S.cnt = null; contadoresExt(); if (location.hash === volver) router(); })
+      .catch(e => toast(`Factura #${f.id}: ${e.message}`, true));
   };
   const leerYa = async (b) => conBoton(b, async () => { const res = await api(`/api/ext/facturas/${f.id}/leer`, { method: 'POST' }); toast(res.mensaje || 'Queda en la fila para leer'); S.cnt = null; recargar(); });
   // Mientras se lee, la pantalla se actualiza sola cada 15 s (solo si sigue abierta en esta factura)
