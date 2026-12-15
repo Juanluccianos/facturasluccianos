@@ -960,3 +960,22 @@ html, body { touch-action: manipulation; }
 .btn-icono { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: var(--r-pill, 999px); background: var(--surface); color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
 .btn-icono:hover { color: var(--text); border-color: var(--line-strong); }
 .sobre-teso { outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: 12px; }
+/* 2.27.0: Director → Ya resueltas: renglones chatos */
+.res-lista { padding: 0; overflow: hidden; }
+.res-fila { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto minmax(120px, auto) 16px; align-items: center; gap: 14px; padding: 11px 18px; color: inherit; text-decoration: none; border-top: 1px solid var(--line); }
+.res-fila:first-child { border-top: 0; }
+.res-fila:hover { background: var(--surface-2); }
+.res-fila small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 2px; }
+.res-fila .rf-fecha b { font-size: 13px; text-transform: capitalize; }
+.res-fila .rf-soc { min-width: 0; }
+.res-fila .rf-soc b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-fila .rf-est { text-align: right; }
+.res-fila .rf-monto { text-align: right; font-variant-numeric: tabular-nums; }
+.res-fila .rf-ir { color: var(--muted); font-size: 20px; line-height: 1; }
+@media (max-width: 700px) {
+  .res-fila { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "soc monto" "fecha est"; gap: 4px 12px; padding: 12px 14px; }
+  .res-fila .rf-soc { grid-area: soc; } .res-fila .rf-monto { grid-area: monto; }
+  .res-fila .rf-fecha { grid-area: fecha; display: flex; gap: 6px; align-items: baseline; }
+  .res-fila .rf-fecha small { margin: 0; }
+  .res-fila .rf-est { grid-area: est; } .res-fila .rf-ir { display: none; }
+}

@@ -529,6 +529,7 @@ const RUTAS = [
   { re: /^#\/proveedor\/(\d{11})$/, v: vistaFicha, nav: 'proveedores', miga: 'Datos / Proveedores / <b>Ficha</b>' },
   { re: /^#\/pagos$/, v: vistaPagos, nav: 'pagos', miga: 'Trabajo / <b>Agenda de pagos</b>' },
   { re: /^#\/propuestas$/, v: vistaPropuestas, nav: 'propuestas', miga: 'Pagos / <b>Propuestas</b>' },
+  { re: /^#\/pagos-resueltos$/, v: vistaPagosResueltos, nav: 'pagos-resueltos', miga: 'Pagos / <b>Ya resueltas</b>' },   // 2.27.0: Director
   { re: /^#\/propuesta\/nueva$/, v: vistaPropuestaEditar, nav: 'propuestas', miga: 'Pagos / <b>Nueva propuesta</b>' },
   { re: /^#\/propuesta\/(\d+)\/editar$/, v: vistaPropuestaEditar, nav: 'propuestas', miga: 'Pagos / <b>Editar propuesta</b>' },
   { re: /^#\/analisis-pagos$/, v: vistaAnalisisPagos, nav: 'analisis-pagos', miga: 'Pagos / <b>Análisis de pagos</b>' },
@@ -551,7 +552,7 @@ function shell(ruta) {
     <aside class="side">
       <a class="brand" href="#/tablero"><img src="logo-negro.png" alt="Lucciano's"><span>Facturas de proveedores</span></a>
       <nav class="nav" aria-label="Secciones">
-        ${dir ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
+        ${dir ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('pagos-resueltos', 'check', 'Ya resueltas')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
         ${it('tablero', 'home', 'Inicio')}
         <div class="grp-t">Trabajo</div>
         ${it('bandeja', 'inbox', 'Para revisar', '<span class="cnt hot" data-cnt="revisar"></span>')}
@@ -581,6 +582,7 @@ function shell(ruta) {
     </div></div>
     <nav class="mnav" aria-label="Secciones">${dir ? `
       <a href="#/propuestas" class="${a === 'propuestas' ? 'activo' : ''}">${ICO.coin}Aprobar<span class="cnt hot" data-cnt="pagos"></span></a>
+      <a href="#/pagos-resueltos" class="${a === 'pagos-resueltos' ? 'activo' : ''}">${ICO.check}Resueltas</a>
       <a href="#/analisis-pagos" class="${a === 'analisis-pagos' ? 'activo' : ''}">${ICO.chart}Análisis</a>
       <a href="#/guia" class="${a === 'guia' ? 'activo' : ''}">${ICO.book}Ayuda</a>` : `
       <a href="#/tablero" class="${a === 'tablero' ? 'activo' : ''}">${ICO.home}Inicio</a>
@@ -640,7 +642,7 @@ async function router() {
   const h = location.hash || (esDirector() ? '#/propuestas' : '#/tablero');
   const r = RUTAS.find(x => x.re.test(h)) || RUTAS[0];
   // El Director solo ve aprobación de pagos, facturas (lectura), la guía y su cuenta
-  if (esDirector() && (!['propuestas', 'analisis-pagos', 'guia', ''].includes(r.nav) || /^#\/(propuesta\/|pagos-ajustes)/.test(h))) { location.replace('#/propuestas'); return; }
+  if (esDirector() && (!['propuestas', 'pagos-resueltos', 'analisis-pagos', 'guia', ''].includes(r.nav) || /^#\/(propuesta\/|pagos-ajustes)/.test(h))) { location.replace('#/propuestas'); return; }
   const m = h.match(r.re) || [];
   $('#app').innerHTML = shell(r);
   $('#b-actualizar').onclick = actualizar;
@@ -2503,14 +2505,15 @@ async function vistaPropuestas(el) {
   const dir = esDirector();
   let filtro = sessionStorage.getItem('prop_filtro') || 'activas';
   el.innerHTML = `<div class="encabezado"><div><h1>${dir ? 'Aprobar pagos' : 'Propuestas de pago'}</h1>
-      <p>${dir ? 'Propuestas de pago pendientes de tu aprobación. Seleccioná una para ver el detalle por Gastos, Inversión y Materia prima.' : 'Armá la propuesta por sociedad y fecha de pago con las facturas registradas en Shares, enviala al Director para su aprobación y, una vez aprobada, registrá los pagos realizados.'}</p></div>
+      <p>${dir ? 'Las propuestas que esperan tu aprobación. Tocá una para ver el detalle por Gastos, Inversión y Materia prima. Las que ya resolviste están en <a href="#/pagos-resueltos">Ya resueltas</a>.' : 'Armá la propuesta por sociedad y fecha de pago con las facturas registradas en Shares, enviala al Director para su aprobación y, una vez aprobada, registrá los pagos realizados.'}</p></div>
     ${dir ? '' : `<div class="acciones"><a class="btn" href="#/pagos-ajustes">${ICO.sliders}Ajustes</a><a class="btn btn-negro" href="#/propuesta/nueva">${ICO.coin}Nueva propuesta</a></div>`}</div>
-    <div class="seg" id="seg"><button data-f="activas">Activas</button><button data-f="todas">Todas</button></div>
+    ${dir ? '' : '<div class="seg" id="seg"><button data-f="activas">Activas</button><button data-f="todas">Todas</button></div>'}
     <div id="lista"><div class="vacio"><span class="cargando"></span></div></div>`;
   const r = await api('/api/pagos/lotes');
   const pintar = () => {
     $$('#seg button').forEach(b => b.classList.toggle('on', b.dataset.f === filtro));
-    const ls = r.lotes.filter(l => filtro === 'todas' || ['borrador', 'enviado', 'aprobado', 'parcial'].includes(l.estado));
+    // 2.27.0: el Director acá ve solo lo que espera su firma; lo resuelto va a "Ya resueltas", en renglones
+    const ls = r.lotes.filter(l => dir ? l.estado === 'enviado' : (filtro === 'todas' || ['borrador', 'enviado', 'aprobado', 'parcial'].includes(l.estado)));
     const esperando = r.lotes.filter(l => l.estado === 'enviado');
     const monEsp = [...new Set(esperando.map(l => l.moneda_soc || 'PES'))];
     const aviso = dir && esperando.length ? `<div class="tarea lista-vivo" style="margin-bottom:16px"><div class="panel-titulo"><h2>${esperando.length === 1 ? 'Tenés 1 propuesta esperando' : `Tenés ${esperando.length} propuestas esperando`} tu aprobación</h2><span class="badge b-warn">${monEsp.map(mo => conMoneda(mo, () => $$m(esperando.filter(l => (l.moneda_soc || 'PES') === mo).reduce((a, l) => a + (l.total || 0), 0)))).join(' · ')}</span></div></div>` : '';
@@ -2525,16 +2528,47 @@ async function vistaPropuestas(el) {
         ${barraCategorias(por, l.total)}
         <div class="lc-cats">${Object.keys(CAT_PAGO).map(k => `<span>${dotCat(k)}${esc(nomCat(k))} <b>${$$corto(por[k])}</b></span>`).join('')}</div></a>`;
     })).join('')}</div>`;
-    $('#lista').innerHTML = aviso + (ls.length ? (grupos.length > 1 ? grupos.map(([t, g]) => `<div class="lotes-grupo"><h2>${t}</h2><span class="muted small">${g.length === 1 ? '1 propuesta' : g.length + ' propuestas'}</span></div>${tarjetas(g)}`).join('') : tarjetas(ls)) : `<div class="panel"><div class="vacio"><span class="grande">${dir ? 'No hay nada para aprobar' : 'Todavía no hay propuestas'}</span>${dir ? 'Cuando se te envíe una propuesta, recibirás un aviso por correo.' : 'Seleccioná “Nueva propuesta” para armar la primera.'}</div></div>`);
+    $('#lista').innerHTML = aviso + (ls.length ? (grupos.length > 1 ? grupos.map(([t, g]) => `<div class="lotes-grupo"><h2>${t}</h2><span class="muted small">${g.length === 1 ? '1 propuesta' : g.length + ' propuestas'}</span></div>${tarjetas(g)}`).join('') : tarjetas(ls)) : `<div class="panel"><div class="vacio"><span class="grande">${dir ? 'No hay nada para aprobar' : 'Todavía no hay propuestas'}</span>${dir ? 'Cuando se te envíe una propuesta, recibirás un aviso por correo. Las que ya resolviste están en <a href="#/pagos-resueltos">Ya resueltas</a>.' : 'Seleccioná “Nueva propuesta” para armar la primera.'}</div></div>`);
   };
   $$('#seg button').forEach(b => b.onclick = () => { filtro = b.dataset.f; sessionStorage.setItem('prop_filtro', filtro); pintar(); });
   let oculto = false; try { oculto = !!localStorage.getItem('instalar_oculto'); } catch { /* sin storage */ }
   if (dir && !esStandalone() && !oculto && matchMedia('(max-width: 860px)').matches) {
-    $('#seg').insertAdjacentHTML('beforebegin', `<div class="panel panel-pad aviso-instalar"><button class="ibtn cerrar" aria-label="No mostrar más">${ICO.x}</button>
+    ($('#seg') || $('#lista')).insertAdjacentHTML('beforebegin', `<div class="panel panel-pad aviso-instalar"><button class="ibtn cerrar" aria-label="No mostrar más">${ICO.x}</button>
       <img src="icons/icon-192-v2.png" alt="" width="44" height="44"><div><b>Instalala como aplicación</b><div data-instalar></div></div></div>`);
     montarInstalar(el);
     $('.aviso-instalar .cerrar', el).onclick = () => { try { localStorage.setItem('instalar_oculto', '1'); } catch { /* */ } $('.aviso-instalar', el).remove(); };
   }
+  pintar();
+}
+
+// 2.27.0: Director: las propuestas que ya resolvió, en renglones chatos (no en tarjetas), Argentina y otros países por separado
+async function vistaPagosResueltos(el) {
+  el.innerHTML = `<div class="encabezado"><div><h1>Ya resueltas</h1><p>Las propuestas que ya aprobaste u observaste, de la más nueva a la más vieja. Tocá una para ver el detalle.</p></div></div>
+    <div class="cola-bar panel" style="margin-bottom:14px"><label class="campo-buscar">${ICO.search}<input id="q-res" placeholder="Buscar por sociedad o número" aria-label="Buscar"></label></div>
+    <div id="lista"><div class="vacio"><span class="cargando"></span></div></div>`;
+  const r = await api('/api/pagos/lotes');
+  const todas = r.lotes.filter(l => ['aprobado', 'parcial', 'rechazado', 'cerrado'].includes(l.estado))
+    .sort((a, b) => String(b.resuelto_at || b.fecha_pago).localeCompare(String(a.resuelto_at || a.fecha_pago)) || b.id - a.id);
+  const esAR = (l) => /^\d{11}$/.test(String(l.cuit_empresa || ''));
+  const normQ = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const corta = (f) => { const d = new Date(String(f).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? '—' : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', ''); };
+  const renglon = (l) => conMoneda(l.moneda_soc, () => {
+    const parte = l.estado === 'parcial' && l.aprobado != null;
+    return `<a class="res-fila" href="#/pago/${l.id}">
+      <span class="rf-fecha"><b>${corta(l.resuelto_at || l.fecha_pago)}</b><small>resuelta</small></span>
+      <span class="rf-soc"><b>${esc(l.empresa || fmtCuit(l.cuit_empresa))}</b><small>#${l.id} · pago del ${esc(fmtF(l.fecha_pago))} · ${l.n} pago(s)</small></span>
+      <span class="rf-est">${badgeLote(l.estado)}${l.por_pagar ? `<small>${l.por_pagar} por pagar</small>` : ''}</span>
+      <span class="rf-monto"><b>${$$m(parte ? l.aprobado : l.total)}</b>${parte ? `<small>de ${$$m(l.total)}</small>` : ''}</span>
+      <span class="rf-ir" aria-hidden="true">›</span></a>`;
+  });
+  const pintar = () => {
+    const q = normQ($('#q-res', el).value || '');
+    const ls = todas.filter(l => !q || normQ(`${l.empresa || ''} ${l.cuit_empresa} #${l.id} ${l.id}`).includes(q));
+    const grupos = [['Argentina', ls.filter(esAR)], ['Otros países', ls.filter(l => !esAR(l))]].filter(g => g[1].length);
+    $('#lista', el).innerHTML = !ls.length ? `<div class="panel"><div class="vacio"><span class="grande">${todas.length ? 'Ninguna coincide' : 'Todavía no resolviste ninguna'}</span></div></div>`
+      : grupos.map(([t, g]) => `${grupos.length > 1 ? `<div class="lotes-grupo"><h2>${t}</h2><span class="muted small">${g.length === 1 ? '1 propuesta' : g.length + ' propuestas'}</span></div>` : ''}<div class="panel res-lista">${g.map(renglon).join('')}</div>`).join('');
+  };
+  $('#q-res', el).oninput = pintar;
   pintar();
 }
 
@@ -3494,6 +3528,7 @@ const RUTAS_EXT = [
   // Pagos y análisis: las mismas pantallas que Argentina, con los datos de la sociedad elegida
   { re: /^#\/pagos$/, v: vistaPagos, nav: 'pagos', miga: 'Trabajo / <b>Agenda de pagos</b>' },
   { re: /^#\/propuestas$/, v: vistaPropuestas, nav: 'propuestas', miga: 'Pagos / <b>Propuestas</b>' },
+  { re: /^#\/pagos-resueltos$/, v: vistaPagosResueltos, nav: 'pagos-resueltos', miga: 'Pagos / <b>Ya resueltas</b>' },   // 2.27.0: Director
   { re: /^#\/propuesta\/nueva$/, v: vistaPropuestaEditar, nav: 'propuestas', miga: 'Pagos / <b>Nueva propuesta</b>' },
   { re: /^#\/propuesta\/(\d+)\/editar$/, v: vistaPropuestaEditar, nav: 'propuestas', miga: 'Pagos / <b>Editar propuesta</b>' },
   { re: /^#\/pago\/(\d+)$/, v: vistaLote, nav: 'propuestas', miga: 'Pagos / <b>Propuesta</b>' },
@@ -3514,7 +3549,7 @@ function shellExt(ruta) {
     <aside class="side">
       <a class="brand" href="#/${dir ? 'propuestas' : 'x/inicio'}"><img src="logo-negro.png" alt="Lucciano's"><span>Facturas de proveedores</span></a>
       <nav class="nav" aria-label="Secciones">
-        ${dir ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
+        ${dir ? `${it('propuestas', 'coin', 'Aprobar pagos', '<span class="cnt hot" data-cnt="pagos"></span>')}${it('pagos-resueltos', 'check', 'Ya resueltas')}${it('analisis-pagos', 'chart', 'Análisis de pagos')}<div class="grp-t">Ayuda</div>${it('guia', 'book', 'Cómo aprobar')}` : `
         ${it('x/inicio', 'home', 'Inicio')}
         <div class="grp-t">Trabajo</div>
         ${it('x/bandeja', 'inbox', 'Para revisar', '<span class="cnt hot" data-cnt="xrevisar"></span>')}
@@ -3543,6 +3578,7 @@ function shellExt(ruta) {
     </div></div>
     <nav class="mnav" aria-label="Secciones">${dir ? `
       <a href="#/propuestas" class="${a === 'propuestas' ? 'activo' : ''}">${ICO.coin}Aprobar<span class="cnt hot" data-cnt="pagos"></span></a>
+      <a href="#/pagos-resueltos" class="${a === 'pagos-resueltos' ? 'activo' : ''}">${ICO.check}Resueltas</a>
       <a href="#/analisis-pagos" class="${a === 'analisis-pagos' ? 'activo' : ''}">${ICO.chart}Análisis</a>
       <a href="#/guia" class="${a === 'guia' ? 'activo' : ''}">${ICO.book}Ayuda</a>` : `
       <a href="#/x/inicio" class="${a === 'x/inicio' ? 'activo' : ''}">${ICO.home}Inicio</a>
@@ -3556,7 +3592,7 @@ async function routerExt(h) {
   // Links de pagos o análisis a una factura: en una sociedad de afuera se abre su pantalla
   const mf = h.match(/^#\/factura\/(\d+)$/);
   if (mf) { location.replace('#/x/factura/' + mf[1]); return; }
-  if (esDirector() && !/^#\/(propuestas|pago\/\d+|analisis-pagos|guia|cuenta)$/.test(h)) { location.replace('#/propuestas'); return; }
+  if (esDirector() && !/^#\/(propuestas|pagos-resueltos|pago\/\d+|analisis-pagos|guia|cuenta)$/.test(h)) { location.replace('#/propuestas'); return; }
   const r = RUTAS_EXT.find(x => x.re.test(h));
   if (!r) { const ir = esDirector() ? '#/propuestas' : '#/x/inicio'; location.replace(ir); return routerExt(ir); }
   const m = h.match(r.re) || [];
