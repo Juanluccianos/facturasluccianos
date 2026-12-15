@@ -979,3 +979,5 @@ html, body { touch-action: manipulation; }
   .res-fila .rf-fecha small { margin: 0; }
   .res-fila .rf-est { grid-area: est; } .res-fila .rf-ir { display: none; }
 }
+.res-tit { margin-top: 22px; }
+.lotes + .res-lista, .res-tit + .res-lista { margin-top: 0; }

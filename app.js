@@ -2528,7 +2528,14 @@ async function vistaPropuestas(el) {
         ${barraCategorias(por, l.total)}
         <div class="lc-cats">${Object.keys(CAT_PAGO).map(k => `<span>${dotCat(k)}${esc(nomCat(k))} <b>${$$corto(por[k])}</b></span>`).join('')}</div></a>`;
     })).join('')}</div>`;
-    $('#lista').innerHTML = aviso + (ls.length ? (grupos.length > 1 ? grupos.map(([t, g]) => `<div class="lotes-grupo"><h2>${t}</h2><span class="muted small">${g.length === 1 ? '1 propuesta' : g.length + ' propuestas'}</span></div>${tarjetas(g)}`).join('') : tarjetas(ls)) : `<div class="panel"><div class="vacio"><span class="grande">${dir ? 'No hay nada para aprobar' : 'Todavía no hay propuestas'}</span>${dir ? 'Cuando se te envíe una propuesta, recibirás un aviso por correo. Las que ya resolviste están en <a href="#/pagos-resueltos">Ya resueltas</a>.' : 'Seleccioná “Nueva propuesta” para armar la primera.'}</div></div>`);
+    // 2.27.1: las ya resueltas (aprobadas, pagadas, observadas) van en renglones chatos; en tarjeta solo borradores y enviadas
+    const enCurso = (l) => ['borrador', 'enviado'].includes(l.estado);
+    const bloque = (lista) => {
+      const cur = lista.filter(enCurso), res = lista.filter(l => !enCurso(l))
+        .sort((a, b) => String(b.resuelto_at || b.fecha_pago).localeCompare(String(a.resuelto_at || a.fecha_pago)) || b.id - a.id);
+      return (cur.length ? tarjetas(cur) : '') + (res.length ? `${cur.length ? `<h3 class="sub-t res-tit">Ya resueltas <span class="muted small">${res.length}</span></h3>` : ''}<div class="panel res-lista">${res.map(renglonLote).join('')}</div>` : '');
+    };
+    $('#lista').innerHTML = aviso + (ls.length ? (grupos.length > 1 ? grupos.map(([t, g]) => `<div class="lotes-grupo"><h2>${t}</h2><span class="muted small">${g.length === 1 ? '1 propuesta' : g.length + ' propuestas'}</span></div>${bloque(g)}`).join('') : bloque(ls)) : `<div class="panel"><div class="vacio"><span class="grande">${dir ? 'No hay nada para aprobar' : 'Todavía no hay propuestas'}</span>${dir ? 'Cuando se te envíe una propuesta, recibirás un aviso por correo. Las que ya resolviste están en <a href="#/pagos-resueltos">Ya resueltas</a>.' : 'Seleccioná “Nueva propuesta” para armar la primera.'}</div></div>`);
   };
   $$('#seg button').forEach(b => b.onclick = () => { filtro = b.dataset.f; sessionStorage.setItem('prop_filtro', filtro); pintar(); });
   let oculto = false; try { oculto = !!localStorage.getItem('instalar_oculto'); } catch { /* sin storage */ }
@@ -2541,6 +2548,19 @@ async function vistaPropuestas(el) {
   pintar();
 }
 
+// Renglón chato de una propuesta ya resuelta (Director → Ya resueltas, y Propuestas de pago)
+function renglonLote(l) {
+  const corta = (f) => { const d = new Date(String(f).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? '—' : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', ''); };
+  return conMoneda(l.moneda_soc, () => {
+    const parte = l.estado === 'parcial' && l.aprobado != null;
+    return `<a class="res-fila" href="#/pago/${l.id}">
+      <span class="rf-fecha"><b>${corta(l.resuelto_at || l.fecha_pago)}</b><small>resuelta</small></span>
+      <span class="rf-soc"><b>${esc(l.empresa || fmtCuit(l.cuit_empresa))}</b><small>#${l.id} · pago del ${esc(fmtF(l.fecha_pago))} · ${l.n} pago(s)</small></span>
+      <span class="rf-est">${badgeLote(l.estado)}${l.por_pagar ? `<small>${l.por_pagar} por pagar</small>` : ''}</span>
+      <span class="rf-monto"><b>${$$m(parte ? l.aprobado : l.total)}</b>${parte ? `<small>de ${$$m(l.total)}</small>` : ''}</span>
+      <span class="rf-ir" aria-hidden="true">›</span></a>`;
+  });
+}
 // 2.27.0: Director: las propuestas que ya resolvió, en renglones chatos (no en tarjetas), Argentina y otros países por separado
 async function vistaPagosResueltos(el) {
   el.innerHTML = `<div class="encabezado"><div><h1>Ya resueltas</h1><p>Las propuestas que ya aprobaste u observaste, de la más nueva a la más vieja. Tocá una para ver el detalle.</p></div></div>
@@ -2551,16 +2571,7 @@ async function vistaPagosResueltos(el) {
     .sort((a, b) => String(b.resuelto_at || b.fecha_pago).localeCompare(String(a.resuelto_at || a.fecha_pago)) || b.id - a.id);
   const esAR = (l) => /^\d{11}$/.test(String(l.cuit_empresa || ''));
   const normQ = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-  const corta = (f) => { const d = new Date(String(f).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? '—' : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', ''); };
-  const renglon = (l) => conMoneda(l.moneda_soc, () => {
-    const parte = l.estado === 'parcial' && l.aprobado != null;
-    return `<a class="res-fila" href="#/pago/${l.id}">
-      <span class="rf-fecha"><b>${corta(l.resuelto_at || l.fecha_pago)}</b><small>resuelta</small></span>
-      <span class="rf-soc"><b>${esc(l.empresa || fmtCuit(l.cuit_empresa))}</b><small>#${l.id} · pago del ${esc(fmtF(l.fecha_pago))} · ${l.n} pago(s)</small></span>
-      <span class="rf-est">${badgeLote(l.estado)}${l.por_pagar ? `<small>${l.por_pagar} por pagar</small>` : ''}</span>
-      <span class="rf-monto"><b>${$$m(parte ? l.aprobado : l.total)}</b>${parte ? `<small>de ${$$m(l.total)}</small>` : ''}</span>
-      <span class="rf-ir" aria-hidden="true">›</span></a>`;
-  });
+  const renglon = renglonLote;
   const pintar = () => {
     const q = normQ($('#q-res', el).value || '');
     const ls = todas.filter(l => !q || normQ(`${l.empresa || ''} ${l.cuit_empresa} #${l.id} ${l.id}`).includes(q));
@@ -4379,7 +4390,13 @@ const hoyTeso = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 1
 const SIMB_TESO = { EUR: '€', USD: 'US$', UYU: '$U', PES: '$', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
 const plataTeso = (mon, v) => `${SIMB_TESO[mon] || mon} ${fmtNum.format(Number(v) || 0)}`;
 async function vistaTesoreria(el) {
-  const r = await api('/api/tesoreria');
+  // 2.27.1: administradores: por la sociedad elegida arriba. Argentina no pasa por Tesorería (se registra en la propuesta)
+  const admin = S.user.rol !== 'tesoreria';
+  if (admin && !esExt()) {
+    el.innerHTML = `<div class="encabezado"><div><h1>Pagos a realizar</h1></div></div><div class="panel"><div class="vacio"><span class="grande">Esto es para las sociedades de afuera</span>En Argentina los pagos se registran en cada propuesta. Elegí arriba una sociedad de otro país para ver lo que Tesorería tiene que pagar y lo que ya pagó.</div></div>`;
+    return;
+  }
+  const r = await api('/api/tesoreria' + (admin ? '?soc=' + encodeURIComponent(S.soc) : ''));
   const nPend = r.lotes.reduce((a, l) => a + l.items.length, 0);
   pintarContadores({ teso: nPend });
   // 2.25.0: totales por la moneda en que se paga (Uruguay: pesos uruguayos y dólares). solo_ver: admin (Ximena) mira sin marcar
