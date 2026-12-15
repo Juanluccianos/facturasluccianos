@@ -984,3 +984,7 @@ html, body { touch-action: manipulation; }
 /* 2.27.3: los nombres del menú no se parten en dos renglones (con contador, el activo en negrita se partía) */
 .side .nav a > span:not(.cnt) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side .nav a .cnt { flex: none; }
+/* 2.28.0: atajos de fecha en la propuesta */
+.fechas-rap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.fechas-rap .btn.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+@media (max-width: 700px) { .cola-bar .campo-buscar { flex: 1 1 100%; } }

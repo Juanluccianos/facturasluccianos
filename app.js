@@ -2151,7 +2151,7 @@ async function vistaAjustesPagos(el) {
         <div class="cfg-ctrl"><span class="muted">${ICO.phone}</span><input id="aj-wsp" value="${esc(c.director_whatsapp || '')}" placeholder="5492235123456" inputmode="tel" style="width:190px"><button class="btn btn-chico btn-negro" id="aj-wsp-ok">Guardar</button></div></div>
       <div class="cfg-row"><div><div class="t">Aviso por correo</div><div class="d">Al enviar una propuesta, el Director recibe un correo con el enlace (sin importes). Este botón envía un correo de prueba a tu casilla para verificar el funcionamiento.</div><div class="d" id="aj-mail-res"></div></div>
         <div class="cfg-ctrl"><button class="btn btn-chico" id="aj-mail">${ICO.send}Enviar correo de prueba</button></div></div>
-      <div class="cfg-row"><div><div class="t">Día fijo de pago</div><div class="d">Cada propuesta nueva sugiere la próxima fecha; ante una excepción, la fecha se modifica en la propuesta.</div></div>
+      <div class="cfg-row"><div><div class="t">Día fijo de pago · ${esc(esExt() ? (socActual()?.nombre || S.soc) : 'Argentina')}</div><div class="d">Cada sociedad tiene el suyo (cambiá la sociedad arriba para ver las otras). Las propuestas arrancan con la fecha del día y ofrecen este día fijo con un toque.</div></div>
         <div class="cfg-ctrl"><div class="seg" id="aj-dia">${DIAS_SEMANA.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(c.dia_pago) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div></div>
       ${puede('admin') ? `<div class="cfg-row"><div><div class="t">Copia del aviso a Tesorería</div><div class="d">Cuando el Director aprueba pagos de una sociedad de afuera, a Tesorería le llega “Pagos para realizar”. Estas personas reciben una copia y ven los pagos en “Pagos a realizar” (solo para mirar). Mails separados por coma.</div></div>
         <div class="cfg-ctrl"><input id="aj-cc" value="${esc(c.copia_pagos_aprobados || '')}" placeholder="nombre@luccianos.com.ar" inputmode="email" autocomplete="off" style="width:min(280px,100%)"><button class="btn btn-chico btn-negro" id="aj-cc-ok">Guardar</button></div></div>` : ''}
@@ -2456,6 +2456,7 @@ const fechaLarga = (iso) => { if (!iso) return '—'; const d = new Date(iso + '
 const appUrl = () => location.href.split('#')[0];
 
 // Próximo día fijo de pago (hoy cuenta si hoy es ese día)
+const hoyLocal = () => new Date().toLocaleDateString('sv-SE');   // 2.28.0
 function proximoDiaPago(dia = 5) {
   const d = new Date(); d.setHours(12, 0, 0, 0);
   const falta = (Number(dia) - d.getDay() + 7) % 7;
@@ -2596,7 +2597,7 @@ async function vistaPropuestaEditar(el, id) {
   // Estado del editor
   const st = {
     empresa: previo?.lote.cuit_empresa || (empresas.some(e => e.cuit === sessionStorage.getItem('prop_empresa')) ? sessionStorage.getItem('prop_empresa') : empresas[0].cuit),
-    fecha: previo?.lote.fecha_pago || proximoDiaPago(cfg.dia_pago),
+    fecha: previo?.lote.fecha_pago || hoyLocal(),   // 2.28.0: por defecto, el día en que se arma
     nota: previo?.lote.nota || '',
     sel: new Map((previo?.items || []).filter(i => i.factura_id || i.shares_nro_reg).map(i => [i.factura_id || -Number(i.shares_nro_reg), i.categoria])), // factura_id (negativo = cargada a mano en Shares) → categoría
     manuales: (previo?.items || []).filter(i => !i.factura_id && !i.shares_nro_reg).map(i => ({ proveedor: i.proveedor, cuit_proveedor: i.cuit_proveedor || '', concepto: String(i.concepto || '').replace(/^Pago manual: /, ''), importe: i.importe, categoria: i.categoria, cbu: i.cbu || '' })),
@@ -2610,7 +2611,7 @@ async function vistaPropuestaEditar(el, id) {
       <p>Solo aparecen facturas <b>cargadas en Shares</b> de la sociedad elegida que no estén en otra propuesta. Vienen tildadas las que vencen hasta la fecha de pago (y sus notas de crédito).</p></div></div>
     <div class="panel panel-pad"><div class="prop-cab">
       <div class="campo"><label>Sociedad</label>${empresas.length === 1 ? `<div class="campo-fijo">${esc(empresas[0].razon_social)}${empresas[0].ext ? '' : ` <span class="mono muted small">${fmtCuit(empresas[0].cuit)}</span>`}</div>` : `<select id="p-emp">${empresas.map(e => `<option value="${esc(e.cuit)}" ${e.cuit === st.empresa ? 'selected' : ''}>${esc(e.razon_social)} (${fmtCuit(e.cuit)})</option>`).join('')}</select>`}</div>
-      <div class="campo"><label>Fecha de pago</label><input type="date" id="p-fecha" value="${esc(st.fecha)}"><div class="ayuda">Día fijo: ${dias[cfg.dia_pago] || '—'}. Cambiala si es una excepción.</div></div>
+      <div class="campo"><label>Fecha de pago</label><input type="date" id="p-fecha" value="${esc(st.fecha)}"><div class="chips fechas-rap" id="p-fechas"></div></div>
       <div class="campo"><label>Nota para el Director (opcional)</label><input id="p-nota" maxlength="500" value="${esc(st.nota)}" placeholder="Ej.: adelantamos Lácteos por el aumento"></div></div></div>
     <div class="panel"><div class="cola-bar"><label class="campo-buscar">${ICO.search}<input id="q" placeholder="${esExt() ? 'Filtrar por proveedor, identificador fiscal o cuenta' : 'Filtrar por proveedor, CUIT o cuenta'}" aria-label="Filtrar"></label>
       <span class="acciones"><button class="btn btn-chico" id="b-sug">Tildar sugeridas</button><button class="btn btn-chico" id="b-todas">Todas</button><button class="btn btn-chico btn-ghost" id="b-ning">Ninguna</button></span></div>
@@ -2755,8 +2756,19 @@ async function vistaPropuestaEditar(el, id) {
     location.hash = '#/pago/' + d.lote.id;
     setTimeout(() => modalAvisoEnviado(e, e.aviso), 300);
   };
-  if ($('#p-emp')) $('#p-emp').onchange = (e) => { st.empresa = e.target.value; st.sel.clear(); st.usd.clear(); st.primera = true; cargarCand().catch(err => toast(err.message, true)); };
-  $('#p-fecha').onchange = (e) => { if (!e.target.value) return; st.fecha = e.target.value; cargarCand().catch(err => toast(err.message, true)); };
+  if ($('#p-emp')) $('#p-emp').onchange = (e) => { st.empresa = e.target.value; st.sel.clear(); st.usd.clear(); st.primera = true; pintarFechas(); cargarCand().catch(err => toast(err.message, true)); };
+  // 2.28.0: atajos de fecha: hoy, o el próximo día fijo de la sociedad elegida
+  const diaFijo = () => { const k = /^\d{11}$/.test(String(st.empresa)) ? 'ARGENTINA' : st.empresa; const m = cfg.dias_pago_soc || {}; return m[k] !== undefined ? m[k] : (cfg.dia_pago_general ?? cfg.dia_pago ?? 5); };
+  const ponerFecha = (f) => { if (!f || f === st.fecha) { pintarFechas(); return; } st.fecha = f; $('#p-fecha').value = f; pintarFechas(); cargarCand().catch(err => toast(err.message, true)); };
+  const pintarFechas = () => {
+    const hoy = hoyLocal(), fijo = proximoDiaPago(diaFijo());
+    $('#p-fechas').innerHTML = `<button type="button" class="btn btn-chico ${st.fecha === hoy ? 'on' : ''}" data-fecha="${hoy}">Hoy</button>`
+      + (fijo !== hoy ? `<button type="button" class="btn btn-chico ${st.fecha === fijo ? 'on' : ''}" data-fecha="${fijo}">Día fijo: ${dias[diaFijo()]} ${fmtF(fijo).slice(0, 5)}</button>` : `<span class="small muted">hoy es el día fijo (${dias[diaFijo()]})</span>`)
+      + '<span class="small muted">u otra fecha arriba</span>';
+    $$('#p-fechas [data-fecha]').forEach(b => b.onclick = () => ponerFecha(b.dataset.fecha));
+  };
+  pintarFechas();
+  $('#p-fecha').onchange = (e) => { if (!e.target.value) return; ponerFecha(e.target.value); };
   $('#q').oninput = pintarCand;
   $('#b-sug').onclick = () => { st.sel.clear(); for (const c of st.cand) if (c.sugerida) st.sel.set(c.factura_id, c.categoria); pintarCand(); pintarBarra(); };
   $('#b-todas').onclick = () => { for (const c of st.cand) if (!st.sel.has(c.factura_id)) st.sel.set(c.factura_id, c.categoria); pintarCand(); pintarBarra(); };
