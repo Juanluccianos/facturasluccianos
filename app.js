@@ -577,7 +577,7 @@ function shell(ruta) {
     <div style="min-width:0">
       <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div>
         ${dir ? '<span style="flex:1"></span>' : `<label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar…" aria-label="Buscar factura, proveedor o CUIT (Ctrl K)" title="Buscar factura, proveedor o CUIT (Ctrl K)"></label>
-        <span style="flex:1"></span>`}${selectorSoc()}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
+        <span style="flex:1"></span>`}${selectorSoc(a)}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
       <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
     </div></div>
     <nav class="mnav" aria-label="Secciones">${dir ? `
@@ -3492,8 +3492,10 @@ const txtBanco = () => (S.monLoc && S.monLoc !== 'PES') ? 'IBAN' : 'CBU';
 const GRUPO_REG = { ITA: 'Europa', ESP: 'Europa', U: 'Uruguay', USA: 'Estados Unidos', CL: 'Chile', PY: 'Paraguay', MAR: 'Marruecos' };
 const PAIS_REG = { ITA: 'Italia', ESP: 'España', U: 'Uruguay', USA: 'Estados Unidos', CL: 'Chile', PY: 'Paraguay', MAR: 'Marruecos' };
 const paisDeSoc = (s) => s.sigla === 'ARGENTINA' ? 'Argentina' : (PAIS_REG[regionDeSigla(s.region || s.sigla)] || '');
-function selectorSoc() {
+function selectorSoc(nav) {
   if (!S.socs || S.socs.length < 2) return '';
+  // 2.27.2: el Director ve todas las sociedades juntas: el selector solo le sirve en Análisis (que va por moneda)
+  if (esDirector() && nav !== 'analisis-pagos') return '';
   const act = socActual();
   const grupos = [];
   for (const s of S.socs) {
@@ -3584,7 +3586,7 @@ function shellExt(ruta) {
     <div style="min-width:0">
       <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div>
         ${dir ? '<span style="flex:1"></span>' : `<label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar…" aria-label="Buscar factura o proveedor (Ctrl K)" title="Buscar factura o proveedor (Ctrl K)"></label><span style="flex:1"></span>`}
-        ${selectorSoc()}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
+        ${selectorSoc(ruta.nav)}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
       <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
     </div></div>
     <nav class="mnav" aria-label="Secciones">${dir ? `
