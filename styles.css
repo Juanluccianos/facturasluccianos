@@ -956,3 +956,7 @@ html, body { touch-action: manipulation; }
 .pago-mon { display: flex; flex-direction: column; gap: 6px; min-width: 130px; max-width: 170px; }
 .pago-mon select, .pago-mon input { width: 100%; min-width: 0; }
 .fl-monto small.se-paga-usd { color: var(--accent, #4f7a28); font-weight: 600; }
+/* 2.26.0: cola de comprobantes en Tesorería */
+.btn-icono { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: var(--r-pill, 999px); background: var(--surface); color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.btn-icono:hover { color: var(--text); border-color: var(--line-strong); }
+.sobre-teso { outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: 12px; }
