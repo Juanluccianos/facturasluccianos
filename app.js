@@ -142,6 +142,7 @@ async function api(path, opts = {}) {
     apiRed(path, opts).then(d => {
       const cambio = JSON.stringify(d) !== JSON.stringify(c.data);
       rapidaGuardar(k, d);
+      if (cambio && /^\/api\/(ext\/)?tablero/.test(path)) S.cnt = null;   // 2.30.1: que los números del menú tomen el dato nuevo
       if (cambio && location.hash === hash) { clearTimeout(rapidaRedibujo); rapidaRedibujo = setTimeout(() => redibujoSuave(() => { if (typeof router === 'function') return router(); }), 150); }
     }).catch(() => { /* sin conexión: queda lo guardado */ }).finally(() => rapidaEnCurso.delete(k));
   }
@@ -610,7 +611,7 @@ async function contadores(t = null) {
       t = await api('/api/tablero');
     }
     const rp = puede('aprobador') ? await api('/api/pagos/resumen').catch(() => ({})) : {};
-    S.cnt = { at: Date.now(), revisar: t.por_estado?.excepcion?.n || 0, nofact: t.por_estado?.no_factura?.n || 0, lista: (t.por_estado?.lista?.n || 0) + (t.por_estado?.error_shares?.n || 0), pagos: rp.por_pagar || 0 };
+    S.cnt = { at: Date.now(), revisar: t.por_estado?.excepcion?.n || 0, nofact: t.por_estado?.no_factura?.n || 0, lista: (t.por_estado?.lista?.n || 0) + (t.por_estado?.error_shares?.n || 0), pagos: rp.borradores || 0 };
     pintarContadores(S.cnt);
   } catch { /* no es crítico */ }
 }
@@ -3339,8 +3340,11 @@ function firmaDirector(L, d, R) {
 // ---- No son facturas: lo que entró por mail y no es un comprobante (remitos, presupuestos, recibos, logos…) ----
 // Vista limpia: a la izquierda la lista; a la derecha el archivo elegido con "Es factura" / "Descartar".
 // Al resolver uno, pasa solo al siguiente.
+// 2.30.1: el número del menú sale de la misma lista que se ve (el del tablero puede tener hasta un par de minutos)
+function fijarContador(clave, n) { S.cnt = { at: Date.now(), ...(S.cnt || {}), [clave]: n }; pintarContadores(S.cnt); }
 async function vistaNoFacturas(el) {
   const r = await api('/api/facturas?estado=no_factura&limite=500');
+  fijarContador('nofact', r.facturas.length);
   let q = '', sel = r.facturas[0]?.id || null;
   const filtradas = () => r.facturas.filter(f => !q || `${f.archivo_nombre} ${f.mail_from} ${f.rechazo_motivo} ${f.razon_social_emisor || ''}`.toLowerCase().includes(q));
   const de = (m) => esc(String(m || '').replace(/<.*>/, '').replace(/"/g, '').trim() || m || '—');
@@ -3355,7 +3359,7 @@ async function vistaNoFacturas(el) {
     const fs = filtradas(), idx = fs.findIndex(f => f.id === sel);
     const set = new Set(ids); r.facturas = r.facturas.filter(f => !set.has(f.id));
     if (set.has(sel)) { const rest = filtradas(); sel = rest[Math.min(Math.max(idx, 0), rest.length - 1)]?.id || null; }
-    S.cnt = null; contadores(); pintar(true);
+    fijarContador('nofact', r.facturas.length); pintar(true);
   };
   const pintarCab = () => {
     const f = r.facturas.find(x => x.id === sel);
@@ -3365,7 +3369,7 @@ async function vistaNoFacturas(el) {
       <div class="acciones">${puede('carga') ? `<button class="btn btn-chico" id="nf-es">${ICO.check}Es factura</button>` : ''}${puede('aprobador') ? `<button class="btn btn-chico btn-negro" id="nf-desc">Descartar</button>` : ''}</div>`;
     // 2.30.0: sale de la lista al instante y se guarda por detrás; si falla, vuelve
     const alInstanteNf = (txt, pedir) => { const copia = { ...f }; quitar([f.id]); toast(txt);
-      pedir().catch(e => { r.facturas.push(copia); pintar(false); toast('No se guardó: ' + e.message, true); }); };
+      pedir().catch(e => { r.facturas.push(copia); fijarContador('nofact', r.facturas.length); pintar(false); toast('No se guardó: ' + e.message, true); }); };
     const be = $('#nf-es'); if (be) be.onclick = () => alInstanteNf('En cola para una nueva lectura con IA', () => api(`/api/facturas/${f.id}/es-factura`, { method: 'POST', body: { liviano: true } }));
     const bd = $('#nf-desc'); if (bd) bd.onclick = () => alInstanteNf('Descartado', () => api('/api/facturas/descartar', { method: 'POST', body: { ids: [f.id] } }));
   };
@@ -3388,7 +3392,7 @@ async function vistaNoFacturas(el) {
     if (!fs.length || !await confirmar(`¿Descartar ${plu(fs.length, 'archivo', 'archivos')}? Quedarán rechazados con el motivo “no es factura” y podrán reabrirse desde Todas las facturas.`, { boton: 'Descartar', peligro: true })) return;
     const copia = fs.map(f => ({ ...f }));
     quitar(fs.map(f => f.id)); toast(`Descartados: ${fs.length}`);
-    api('/api/facturas/descartar', { method: 'POST', body: { ids: copia.map(f => f.id) } }).catch(e => { r.facturas.push(...copia); pintar(false); toast('No se guardó: ' + e.message, true); });
+    api('/api/facturas/descartar', { method: 'POST', body: { ids: copia.map(f => f.id) } }).catch(e => { r.facturas.push(...copia); fijarContador('nofact', r.facturas.length); pintar(false); toast('No se guardó: ' + e.message, true); });
   });
   pintar(true);
 }
@@ -3658,7 +3662,7 @@ async function contadoresExt(t = null) {
     if (esDirector()) { const rp = await api('/api/pagos/resumen'); return pintarContadores({ pagos: rp.esperando || 0 }); }
     t = t || await api('/api/ext/tablero?pais=' + S.soc);
     const rp = puede('aprobador') ? await api('/api/pagos/resumen').catch(() => ({})) : {};
-    pintarContadores({ xrevisar: t.por_estado?.ext_revisar?.n || 0, xlista: (t.por_estado?.ext_lista?.n || 0) + (t.por_estado?.ext_error?.n || 0), pagos: rp.por_pagar || 0 });
+    pintarContadores({ xrevisar: t.por_estado?.ext_revisar?.n || 0, xlista: (t.por_estado?.ext_lista?.n || 0) + (t.por_estado?.ext_error?.n || 0), pagos: rp.borradores || 0 });
   } catch { /* no es crítico */ }
 }
 async function cuentasExtF(forzar = false) {
