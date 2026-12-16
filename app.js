@@ -2163,6 +2163,8 @@ async function vistaAjustesPagos(el) {
         <div class="cfg-ctrl"><div class="seg" id="aj-dia">${DIAS_SEMANA.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(c.dia_pago) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div></div>
       ${puede('admin') ? `<div class="cfg-row"><div><div class="t">Copia del aviso a Tesorería</div><div class="d">Cuando el Director aprueba pagos de una sociedad de afuera, a Tesorería le llega “Pagos para realizar”. Estas personas reciben una copia y ven los pagos en “Pagos a realizar” (solo para mirar). Mails separados por coma.</div></div>
         <div class="cfg-ctrl"><input id="aj-cc" value="${esc(c.copia_pagos_aprobados || '')}" placeholder="nombre@luccianos.com.ar" inputmode="email" autocomplete="off" style="width:min(280px,100%)"><button class="btn btn-chico btn-negro" id="aj-cc-ok">Guardar</button></div></div>` : ''}
+      ${puede('admin') && /^ITA/.test(S.soc || '') ? `<div class="cfg-row"><div><div class="t">Copia de los comprobantes de pago · ${esc(socActual()?.nombre || S.soc)}</div><div class="d">Cuando Tesorería marca pagos con comprobante, el encargado del local recibe una copia del correo con los comprobantes adjuntos (en italiano y sin acceso a la app), para enviarlos a los proveedores. Correos separados por coma.</div></div>
+        <div class="cfg-ctrl"><input id="aj-cp" value="${esc(c.copia_comprobantes || '')}" placeholder="encargado@luccianos.it" inputmode="email" autocomplete="off" style="width:min(280px,100%)"><button class="btn btn-chico btn-negro" id="aj-cp-ok">Guardar</button></div></div>` : ''}
     </div></section>
     <section class="cfg-sec"><h3 class="cfg-h">${ICO.chart}Gastos, Inversión o Materia prima</h3><div class="panel panel-pad" id="aj-cat"><span class="cargando"></span></div></section>`;
   $('#aj-mail').onclick = () => conBoton($('#aj-mail'), async () => {
@@ -2172,6 +2174,7 @@ async function vistaAjustesPagos(el) {
       ? `<span class="txt-ok">${ICO.check} Correo enviado a ${esc(r.para)}. Verificá tu bandeja de entrada (y la carpeta de spam).</span> Los avisos van a: <b>${dirs || 'ningún Director activo'}</b>.`
       : `<span class="txt-neg">No se pudo enviar el correo: ${esc(r.error || 'error desconocido')}</span>`;
   });
+  if ($('#aj-cp-ok')) $('#aj-cp-ok').onclick = () => conBoton($('#aj-cp-ok'), async () => { const x = await api('/api/pagos/config', { method: 'PUT', body: { copia_comprobantes: $('#aj-cp').value } }); $('#aj-cp').value = x.copia_comprobantes || ''; toast('Guardado'); });
   if ($('#aj-cc-ok')) $('#aj-cc-ok').onclick = () => conBoton($('#aj-cc-ok'), async () => { const x = await api('/api/pagos/config', { method: 'PUT', body: { copia_pagos_aprobados: $('#aj-cc').value } }); $('#aj-cc').value = x.copia_pagos_aprobados || ''; toast('Guardado'); });
   $('#aj-wsp-ok').onclick = () => conBoton($('#aj-wsp-ok'), async () => { const x = await api('/api/pagos/config', { method: 'PUT', body: { director_whatsapp: $('#aj-wsp').value } }); $('#aj-wsp').value = x.director_whatsapp || ''; toast('Guardado'); });
   $$('#aj-dia button').forEach(b => b.onclick = async () => {
@@ -4499,6 +4502,24 @@ async function routerTeso(h) {
 const hoyTeso = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const SIMB_TESO = { EUR: '€', USD: 'US$', UYU: '$U', PES: '$', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
 const plataTeso = (mon, v) => `${SIMB_TESO[mon] || mon} ${fmtNum.format(Number(v) || 0)}`;
+// 2.31.0: lo del mismo proveedor, a la misma cuenta y en la misma moneda va junto: un importe, un IBAN y, abajo, el detalle de cada factura
+function gruposTeso(l) {
+  const m = new Map();
+  for (const i of l.items) {
+    const mon = i.moneda_pago || l.moneda;
+    const k = [String(i.id_fiscal || i.proveedor || i.id).toUpperCase().replace(/\s+/g, ''), String(i.iban || '').replace(/\s+/g, '').toUpperCase(), mon].join('|');
+    const g = m.get(k) || { items: [], mon, total: 0 };
+    g.items.push(i); g.total = Math.round((g.total + Number(i.importe_pago ?? i.importe ?? 0)) * 100) / 100; m.set(k, g);
+  }
+  return [...m.values()];
+}
+const celdaIbanTeso = (i) => i.iban ? `<span class="mono">${esc(i.iban)}</span> <button class="btn-link" data-copiar="${esc(i.iban)}">copiar</button>` : '<span class="txt-warn small">sin IBAN: solicitarlo a quien armó la propuesta</span>';
+const filaTeso = (i, l, ver) => `<tr>${ver ? '' : `<td><input type="checkbox" data-item="${i.id}" data-lote-de="${l.id}" aria-label="Elegir"></td>`}
+          <td><b>${esc(i.proveedor || '—')}</b>${i.id_fiscal ? `<small class="sub-celda mono">${esc(i.id_fiscal)}</small>` : ''}</td>
+          <td class="small">${esc(i.concepto || '')}${i.fecha_vto ? `<small class="sub-celda">vence ${fmtF(i.fecha_vto)}</small>` : ''}</td>
+          <td>${celdaIbanTeso(i)}</td>
+          <td class="num"><b>${plataTeso(i.moneda_pago || l.moneda, i.importe_pago ?? i.importe)}</b>${i.moneda_pago && i.moneda_pago !== l.moneda ? `<small class="sub-celda">en Shares ${plataTeso(l.moneda, i.importe)}</small>` : ''}</td>
+          <td style="text-align:right;white-space:nowrap">${i.factura_id ? `<button class="btn btn-chico btn-ghost" data-pdf="${i.factura_id}">Ver factura</button>` : ''}</td></tr>`;
 async function vistaTesoreria(el) {
   // 2.27.1: administradores: por la sociedad elegida arriba. Argentina no pasa por Tesorería (se registra en la propuesta)
   const admin = S.user.rol !== 'tesoreria';
@@ -4524,12 +4545,15 @@ async function vistaTesoreria(el) {
     ${r.lotes.length ? r.lotes.map(l => `<section class="panel" style="margin-bottom:16px" data-lote="${l.id}">
       <div class="panel-titulo"><h2>${esc(l.sociedad)} · pago del ${fmtF(l.fecha_pago)}</h2><span class="badge b-lista">${totLote(l)}</span></div>
       <div class="tabla-wrap"><table><thead><tr>${ver ? '' : `<th style="width:34px"><input type="checkbox" data-todos="${l.id}" aria-label="Elegir todos"></th>`}<th>Proveedor</th><th>Concepto</th><th>IBAN / cuenta</th><th class="num">Importe</th><th></th></tr></thead><tbody>
-        ${l.items.map(i => `<tr>${ver ? '' : `<td><input type="checkbox" data-item="${i.id}" data-lote-de="${l.id}" aria-label="Elegir"></td>`}
-          <td><b>${esc(i.proveedor || '—')}</b>${i.id_fiscal ? `<small class="sub-celda mono">${esc(i.id_fiscal)}</small>` : ''}</td>
-          <td class="small">${esc(i.concepto || '')}${i.fecha_vto ? `<small class="sub-celda">vence ${fmtF(i.fecha_vto)}</small>` : ''}</td>
-          <td>${i.iban ? `<span class="mono">${esc(i.iban)}</span> <button class="btn-link" data-copiar="${esc(i.iban)}">copiar</button>` : '<span class="txt-warn small">sin IBAN: pedíselo a quien armó la propuesta</span>'}</td>
-          <td class="num"><b>${plataTeso(i.moneda_pago || l.moneda, i.importe_pago ?? i.importe)}</b>${i.moneda_pago && i.moneda_pago !== l.moneda ? `<small class="sub-celda">en Shares ${plataTeso(l.moneda, i.importe)}</small>` : ''}</td>
-          <td style="text-align:right;white-space:nowrap">${i.factura_id ? `<button class="btn btn-chico btn-ghost" data-pdf="${i.factura_id}">Ver factura</button>` : ''}</td></tr>`).join('')}
+        ${gruposTeso(l).map(g => g.items.length === 1 ? filaTeso(g.items[0], l, ver) : `<tr class="teso-grupo">${ver ? '' : `<td><input type="checkbox" data-item="${g.items.map(i => i.id).join(',')}" data-lote-de="${l.id}" aria-label="Elegir"></td>`}
+          <td><b>${esc(g.items[0].proveedor || '—')}</b>${g.items[0].id_fiscal ? `<small class="sub-celda mono">${esc(g.items[0].id_fiscal)}</small>` : ''}</td>
+          <td class="small">${g.items.length} facturas · una sola transferencia</td>
+          <td>${celdaIbanTeso(g.items[0])}</td>
+          <td class="num"><b>${plataTeso(g.mon, g.total)}</b></td><td></td></tr>
+          ${g.items.map(i => `<tr class="teso-det">${ver ? '' : '<td></td>'}<td></td>
+            <td class="small">${esc(i.concepto || '')}${i.fecha_vto ? ` · vence ${fmtF(i.fecha_vto)}` : ''}</td><td></td>
+            <td class="num small">${plataTeso(i.moneda_pago || l.moneda, i.importe_pago ?? i.importe)}</td>
+            <td style="text-align:right;white-space:nowrap">${i.factura_id ? `<button class="btn btn-chico btn-ghost" data-pdf="${i.factura_id}">Ver factura</button>` : ''}</td></tr>`).join('')}`).join('')}
       </tbody></table></div>
       ${ver ? '' : `<div class="panel-pad acciones" style="justify-content:flex-end"><span class="muted small" data-sel="${l.id}">Elegí los pagos que ya hiciste</span><button class="btn btn-acento" data-pagar="${l.id}" disabled>${ICO.check}Marcar como pagados</button></div>`}
     </section>`).join('') : `<div class="panel"><div class="vacio"><span class="grande">Nada para pagar</span>Cuando el Director apruebe una propuesta, aparece acá y te llega un mail.</div></div>`}
@@ -4545,16 +4569,17 @@ async function vistaTesoreria(el) {
     const sel = $$(`[data-lote-de="${lid}"]:checked`, el);
     const l = r.lotes.find(x => String(x.id) === String(lid));
     const tot = {};
-    for (const c of sel) { const i = l.items.find(x => String(x.id) === c.dataset.item); if (!i) continue; const m = i.moneda_pago || l.moneda; tot[m] = (tot[m] || 0) + Number(i.importe_pago ?? i.importe ?? 0); }
-    $(`[data-sel="${lid}"]`, el).textContent = sel.length ? `${plu(sel.length, 'elegido', 'elegidos')} · ${Object.entries(tot).map(([m, v]) => plataTeso(m, v)).join(' + ')}` : 'Elegí los pagos que ya hiciste';
+    const idsSel = sel.flatMap(c => c.dataset.item.split(','));
+    for (const id of idsSel) { const i = l.items.find(x => String(x.id) === id); if (!i) continue; const m = i.moneda_pago || l.moneda; tot[m] = (tot[m] || 0) + Number(i.importe_pago ?? i.importe ?? 0); }
+    $(`[data-sel="${lid}"]`, el).textContent = sel.length ? `${plu(sel.length, 'transferencia elegida', 'transferencias elegidas')} · ${Object.entries(tot).map(([m, v]) => plataTeso(m, v)).join(' + ')}` : 'Elegí los pagos que ya hiciste';
     $(`[data-pagar="${lid}"]`, el).disabled = !sel.length;
   };
   $$('[data-item]', el).forEach(c => c.onchange = () => actualizarSel(c.dataset.loteDe));
   $$('[data-todos]', el).forEach(c => c.onchange = () => { $$(`[data-lote-de="${c.dataset.todos}"]`, el).forEach(x => { x.checked = c.checked; }); actualizarSel(c.dataset.todos); });
   $$('[data-pagar]', el).forEach(b => b.onclick = () => {
-    const lid = b.dataset.pagar, ids = $$(`[data-lote-de="${lid}"]:checked`, el).map(x => Number(x.dataset.item));
+    const lid = b.dataset.pagar, ids = $$(`[data-lote-de="${lid}"]:checked`, el).flatMap(x => x.dataset.item.split(',').map(Number));
     const l = r.lotes.find(x => String(x.id) === String(lid));
-    modal(`<h2>Marcar ${ids.length === 1 ? 'el pago' : ids.length + ' pagos'} como realizados</h2><p class="muted">${esc(l.sociedad)}. A quien armó la propuesta le llega un aviso por mail.</p>
+    modal(`<h2>Marcar ${ids.length === 1 ? 'el pago' : ids.length + ' pagos'} como realizados</h2><p class="muted">${esc(l.sociedad)}. Quien armó la propuesta recibe un aviso por correo.</p>
       <div class="fila"><div class="campo"><label for="tp-f">Fecha del pago</label><input type="date" id="tp-f" value="${hoyTeso()}"></div>
       <div class="campo ancho"><label for="tp-r">Referencia (opcional)</label><input id="tp-r" maxlength="120" placeholder="Ej. número de transferencia"></div></div>
       <div class="acciones" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-cerrar>Cancelar</button><button class="btn btn-acento" id="tp-ok">${ICO.check}Marcar como pagados</button></div>`, {
@@ -4566,14 +4591,14 @@ async function vistaTesoreria(el) {
   });
   if ($('#b-excel', el)) $('#b-excel', el).onclick = () => descargarCsv(`pagos_a_realizar_${hoyTeso()}.csv`, [
     ['Sociedad', 'Fecha de pago', 'Proveedor', 'Identificador fiscal', 'Concepto', 'IBAN / cuenta', 'Moneda', 'Importe', 'Propuesta'],
-    ...r.lotes.flatMap(l => l.items.map(i => [l.sociedad, l.fecha_pago, i.proveedor || '', i.id_fiscal || '', i.concepto || '', i.iban || '', i.moneda_pago || l.moneda, String(i.importe_pago ?? i.importe).replace('.', ','), '#' + l.id])),
+    ...r.lotes.flatMap(l => gruposTeso(l).map(g => { const i = g.items[0]; return [l.sociedad, l.fecha_pago, i.proveedor || '', i.id_fiscal || '', g.items.map(x => x.concepto || '').filter(Boolean).join(' / '), i.iban || '', g.mon, String(g.total).replace('.', ','), '#' + l.id]; })),
   ]);
 }
 async function guiaTesoreria(el) {
   el.innerHTML = `<div class="encabezado"><div><h1>Guía de uso</h1><p>Cómo funcionan los pagos de las sociedades de afuera.</p></div></div>
     <div class="panel panel-pad guia-txt" style="max-width:760px">
       <p><b>1. Te llega un mail</b> cuando el Director aprueba una propuesta de pagos (Europa, Uruguay o Estados Unidos). También aparece en “Para hoy” del portal.</p>
-      <p><b>2. En “Pagos a realizar”</b> está todo lo aprobado, por sociedad y fecha de pago, con el IBAN de cada proveedor (botón “copiar”) y la factura si la necesitás.</p>
+      <p><b>2. En “Pagos a realizar”</b> está todo lo aprobado, por sociedad y fecha de pago, con el IBAN de cada proveedor (botón “copiar”) y la factura si la necesitás. Si hay varias facturas del mismo proveedor, aparecen juntas: un solo importe y un solo IBAN para una sola transferencia, con el detalle de cada factura debajo.</p>
       <p><b>3. Hacé las transferencias</b> desde el banco de cada sociedad. Con “Bajar Excel” tenés la lista completa.</p>
       <p><b>4. Tocá “Subir comprobantes” y arrastrá todos los PDF del banco juntos.</b> La app los lee, encuentra a qué pago corresponde cada uno (por IBAN e importe, o proveedor e importe; si una transferencia paga varias facturas del mismo proveedor, también) y les pone el nombre <i>fecha - proveedor - sociedad</i>. Revisá lo marcado “Revisalo” y tocá “Marcar como pagados”: quedan pagados con la fecha de cada transferencia y a quien armó la propuesta le llega un único correo con el detalle.</p>
       <p><b>Sin comprobante:</b> también podés tildar los pagos y tocar “Marcar como pagados”, como antes.</p>

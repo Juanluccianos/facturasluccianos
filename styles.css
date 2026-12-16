@@ -1003,3 +1003,10 @@ html, body { touch-action: manipulation; }
 /* 2.29.3: "Comprobante" con su ícono en un solo renglón */
 .link-comp { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; vertical-align: middle; }
 .link-comp svg { width: 14px; height: 14px; flex: none; }
+
+/* 2.31.0 · Tesorería: varias facturas del mismo proveedor en una sola transferencia */
+tr.teso-grupo td { border-bottom: 0; }
+tr.teso-det td { padding-top: 3px; padding-bottom: 3px; border-bottom: 0; color: var(--muted); white-space: nowrap; }
+tr.teso-det td.small:nth-child(n) { overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+tr.teso-det:has(+ tr:not(.teso-det)) td, tr.teso-det:last-child td { border-bottom: 1px solid var(--line, #e6e3da); padding-bottom: 8px; }
+tr.teso-det .btn-chico { padding-top: 2px; padding-bottom: 2px; }
