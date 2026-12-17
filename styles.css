@@ -1010,3 +1010,35 @@ tr.teso-det td { padding-top: 3px; padding-bottom: 3px; border-bottom: 0; color:
 tr.teso-det td.small:nth-child(n) { overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
 tr.teso-det:has(+ tr:not(.teso-det)) td, tr.teso-det:last-child td { border-bottom: 1px solid var(--line, #e6e3da); padding-bottom: 8px; }
 tr.teso-det .btn-chico { padding-top: 2px; padding-bottom: 2px; }
+/* 2.33.0: proformas en las propuestas de afuera */
+@media (min-width: 701px) {
+  table.tabla-manuales { table-layout: fixed; width: 100%; }
+  table.tabla-manuales col.c-prov { width: 19%; } table.tabla-manuales col.c-id { width: 14%; } table.tabla-manuales col.c-mot { width: 19%; }
+  table.tabla-manuales col.c-cat { width: 11%; } table.tabla-manuales col.c-iban { width: 14%; } table.tabla-manuales col.c-imp { width: 11%; } table.tabla-manuales col.c-acc { width: 12%; }
+  table.tabla-manuales td input, table.tabla-manuales td select { width: 100% !important; min-width: 0; }
+  table.tabla-manuales th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+.fila-prof .prof-prov { width: 100%; justify-content: flex-start; min-width: 0; }
+.fila-prof .prof-prov span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+table.tabla-manuales td.prof-id, .prof-id { white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; }
+.prof-mot { display: flex; align-items: stretch; min-width: 0; margin: 0; }
+.prof-mot span { flex: 0 0 auto; padding: 0 8px; font: 600 12px var(--sans); color: var(--accent); background: var(--accent-soft); border: 1px solid var(--line-strong); border-right: 0; border-radius: var(--r-sm) 0 0 var(--r-sm); display: flex; align-items: center; }
+.prof-mot input { flex: 1; min-width: 0; border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
+.prof-acc { white-space: nowrap; text-align: right; }
+.prof-acc .btn { padding-left: 8px; padding-right: 8px; }
+.prof-acc .btn + .btn { margin-left: 4px; }
+.prof-acc .btn.on { border-color: var(--accent); color: var(--accent); }
+.cargando.chico { width: 12px; height: 12px; }
+.prof-vinc { display: flex; margin-top: 6px; max-width: 100%; }
+.prof-vinc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (min-width: 701px) and (max-width: 1180px) {
+  table.tabla-manuales, table.tabla-manuales tbody { display: block; width: 100%; }
+  table.tabla-manuales colgroup, table.tabla-manuales thead { display: none; }
+  table.tabla-manuales tbody tr { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1.1fr); gap: 8px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: end; }
+  table.tabla-manuales td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; }
+  table.tabla-manuales td::before { content: attr(data-l); display: block; font: 600 11px var(--sans); color: var(--muted); margin-bottom: 3px; text-transform: uppercase; letter-spacing: .4px; }
+  table.tabla-manuales td.prof-id, table.tabla-manuales td.prof-acc { align-self: stretch; }
+  table.tabla-manuales td.prof-id { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 8px !important; }
+  table.tabla-manuales td:last-child { grid-column: 3 / -1; display: flex; justify-content: flex-end; align-items: flex-end; gap: 4px; }
+  table.tabla-manuales td:last-child::before { display: none; }
+}
