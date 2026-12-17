@@ -120,6 +120,31 @@ const rapidaEnCurso = new Set();
 let rapidaRedibujo = null;
 function rapidaClave(path) { let u = ''; try { u = localStorage.getItem('herr_uid') || ''; } catch (e) { /* sin storage */ } return 'rapida:' + u + ':' + path; }
 function rapidaGuardar(k, d) { try { localStorage.setItem(k, JSON.stringify({ at: Date.now(), data: d })); } catch (e) { /* sin lugar: se ignora */ } }
+// ---------------------------------------------------------------------------
+//  Personas: nombre y apellido (como está cargado en el portal) en vez del mail. Se guarda en el
+//  navegador para que las pantallas abran al instante y se renueva por atrás al entrar.
+// ---------------------------------------------------------------------------
+const PERSONAS_K = 'personas_v1:' + location.host;
+let PERSONAS = (() => { try { return JSON.parse(localStorage.getItem(PERSONAS_K) || '{}') || {}; } catch (e) { return {}; } })();
+function persona(x) {
+  const s = String(x ?? '').trim();
+  if (!s) return '';
+  if (!s.includes('@')) return s === 'sistema' ? 'Sistema' : s;
+  const e = s.toLowerCase().replace(/#reemplazado-\d+$/, '');
+  if (PERSONAS[e]) return PERSONAS[e];
+  const yo = S.user;
+  if (yo && String(yo.email || '').toLowerCase() === e && yo.nombre && !String(yo.nombre).includes('@')) return yo.nombre;
+  return e.split('@')[0];
+}
+function cargarPersonas(alCambiar) {
+  return api('/api/personas').then(r => {
+    const nuevo = (r && r.personas) || {};
+    const cambio = JSON.stringify(nuevo) !== JSON.stringify(PERSONAS);
+    PERSONAS = nuevo;
+    try { localStorage.setItem(PERSONAS_K, JSON.stringify(nuevo)); } catch (e) { /* sin lugar */ }
+    if (cambio && alCambiar) alCambiar();
+  }).catch(() => null);
+}
 async function api(path, opts = {}) {
   // Multi-país: pagos, análisis y empresas se piden para la sociedad elegida (si no se pidió otra a propósito)
   if (typeof esExt === 'function' && esExt() && /^\/api\/(pagos|analisis|empresas)(\/|\?|$)/.test(path) && !/[?&]soc=/.test(path)) path += (path.includes('?') ? '&' : '?') + 'soc=' + encodeURIComponent(S.soc);
@@ -728,6 +753,9 @@ async function iniciar() {
     S.soc = S.socs.some(s => s.sigla === guardada) ? guardada : S.socs[0].sigla;
   } catch { return vistaLogin(); }
   if (!esExt()) cuentas().catch(() => null);
+  // Nombres de las personas: si es la primera vez (o cambió alguno), se redibuja la pantalla cuando llegan
+  const sinNombres = !Object.keys(PERSONAS).length;
+  cargarPersonas(() => { if (sinNombres) router(); });
   await router();
   if (!esDirector() && !esExt()) bienvenida();
 }
@@ -1344,13 +1372,13 @@ function pintarFactura(el, r) {
         <h3>Constatación ARCA (WSCDC)</h3>${r.arca ? `<dl class="kv"><dt>Resultado</dt><dd>${esc(r.arca.resultado)} ${r.arca.resultado === 'A' ? '(aprobado)' : r.arca.resultado === 'R' ? '(rechazado)' : ''}</dd><dt>Consultado</dt><dd>${fmtFH(r.arca.consultado_at)}</dd><dt>Ambiente</dt><dd>${esc(r.arca.modo || '')}</dd><dt>Observaciones</dt><dd>${esc((r.arca.observaciones || []).join(' | ') || '—')}</dd></dl>` : `<p class="muted">${S.arca === 'off' ? 'ARCA está desactivado (falta configurar el certificado).' : 'Sin consulta todavía.'}</p>`}
         <h3 style="margin-top:16px">QR de ARCA embebido en el PDF</h3>${r.qr ? `<pre class="json">${esc(JSON.stringify(r.qr, null, 2))}</pre>` : '<p class="muted">No se encontró el link del QR dentro del PDF (puede estar solo como imagen).</p>'}
         <h3 style="margin-top:16px">Cómo se leyó</h3><dl class="kv"><dt>Método</dt><dd>${esc(METODOS[f.lector_metodo] || '—')}</dd><dt>QR ARCA</dt><dd>${esc(r.lector?.qr ? 'leído (' + r.lector.qr + ')' : 'no encontrado')}</dd>
-          <dt>Configuración</dt><dd>${r.plantilla ? 'v' + esc(r.plantilla.version) + ' activa · ' + esc(r.plantilla.usos) + ' usos · aprobada por ' + esc(r.plantilla.aprobada_por || '—') : 'sin configuración activa'}</dd>
+          <dt>Configuración</dt><dd>${r.plantilla ? 'v' + esc(r.plantilla.version) + ' activa · ' + esc(r.plantilla.usos) + ' usos · aprobada por ' + esc(persona(r.plantilla.aprobada_por) || '—') : 'sin configuración activa'}</dd>
           ${r.lector?.modelo ? `<dt>Modelo IA</dt><dd>${esc(r.lector.modelo)}</dd>` : ''}${d.ia?.observaciones ? `<dt>Observaciones IA</dt><dd>${esc(d.ia.observaciones)}</dd>` : ''}
           ${(r.lector?.problemas_previos || []).length ? `<dt>Problemas resueltos</dt><dd>${esc(r.lector.problemas_previos.join(' '))}</dd>` : ''}</dl>
         ${r.lector?.texto ? `<details style="margin-top:12px"><summary class="small">Ver el texto que leyó del PDF</summary><pre class="json">${esc(r.lector.texto)}</pre></details>` : ''}
       </div></div>
       <div class="tab hidden" data-tab="hist"><div class="tabla-wrap"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Acción</th><th>Campo</th><th>Antes → Después</th></tr></thead><tbody>
-        ${r.auditoria.map(a => `<tr><td class="small mono">${fmtFH(a.ts)}</td><td class="small">${esc(a.usuario)}</td><td class="small">${esc(a.accion)}</td><td class="small mono">${esc(a.campo || '')}</td><td class="small mono">${esc(a.valor_anterior ?? '')} → ${esc(a.valor_nuevo ?? '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin movimientos.</td></tr>'}
+        ${r.auditoria.map(a => `<tr><td class="small mono">${fmtFH(a.ts)}</td><td class="small">${esc(persona(a.usuario))}</td><td class="small">${esc(a.accion)}</td><td class="small mono">${esc(a.campo || '')}</td><td class="small mono">${esc(a.valor_anterior ?? '')} → ${esc(a.valor_nuevo ?? '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin movimientos.</td></tr>'}
       </tbody></table></div></div>
       </section>
       ${bots.length ? `<div class="barra-acciones">${bots.map(([id, html, , cls], i) => `<button class="btn ${i === 0 && !cls ? 'btn-acento principal' : cls || ''}" id="${id}">${html}</button>`).join('')}</div>` : ''}
@@ -1845,12 +1873,12 @@ function modalProveedor(p, nuevo, alGuardar, extra = null) {
           ...(pl.config.etiqueta_neto_total ? [`Neto ← “${esc(pl.config.etiqueta_neto_total)}”`] : []),
           ...(pl.config.extras || []).map(e => `${esc(e.cls)}${e.jurisdiccion ? ' ' + esc(e.jurisdiccion) : ''} ← “${esc(e.etiqueta || e.clave)}”`),
           ...(pl.config.vto_clave ? [`Vencimiento ← “${esc(pl.config.vto_clave)}”`] : [])].join('<br>') || 'Sin campos'}</div>
-        <div class="small muted">${esc(pl.usos)} usos · ${esc(pl.fallos)} con cambio de formato · aprobada por ${esc(pl.aprobada_por || '—')} ${fmtFH(pl.aprobada_at)} · aprendida de la factura <a href="#/factura/${pl.factura_origen_id}">#${pl.factura_origen_id}</a></div></div>
+        <div class="small muted">${esc(pl.usos)} usos · ${esc(pl.fallos)} con cambio de formato · aprobada por ${esc(persona(pl.aprobada_por) || '—')} ${fmtFH(pl.aprobada_at)} · aprendida de la factura <a href="#/factura/${pl.factura_origen_id}">#${pl.factura_origen_id}</a></div></div>
         ${pl.estado === 'activa' && puede('admin') ? `<button class="btn btn-chico btn-rojo" data-desact="${pl.id}">Desactivar</button>` : ''}</div>`).join('')
       : '<p class="muted small">Sin configuración. Se genera al validar su primera factura.</p>'}
       <h3 style="margin:20px 0 8px">Reglas de imputación</h3>
       <table><tbody>${(extra.reglas || []).map(rg => `<tr><td>${rg.palabra_clave ? `si contiene “${esc(rg.palabra_clave)}”` : '<i>siempre</i>'}</td><td class="mono">${rg.codigo_concepto}</td><td class="small muted">${esc(rg.denominacion || '')}</td><td>${puede('aprobador') ? `<button class="btn btn-chico btn-rojo" data-borrar-regla="${rg.id}">Borrar</button>` : ''}</td></tr>`).join('') || '<tr><td class="muted">Sin reglas. Se crean desde la factura al confirmar la cuenta.</td></tr>'}</tbody></table>
-      <h3 style="margin:20px 0 8px">Historial</h3><div class="small">${(extra.auditoria || []).slice(0, 15).map(a => `<div>${fmtFH(a.ts)} · ${esc(a.usuario)} · ${esc(a.accion)} ${esc(a.campo || '')}: ${esc(a.valor_anterior ?? '')} → ${esc(a.valor_nuevo ?? '')}</div>`).join('') || '<span class="muted">—</span>'}</div>` : ''}`, {
+      <h3 style="margin:20px 0 8px">Historial</h3><div class="small">${(extra.auditoria || []).slice(0, 15).map(a => `<div>${fmtFH(a.ts)} · ${esc(persona(a.usuario))} · ${esc(a.accion)} ${esc(a.campo || '')}: ${esc(a.valor_anterior ?? '')} → ${esc(a.valor_nuevo ?? '')}</div>`).join('') || '<span class="muted">—</span>'}</div>` : ''}`, {
     ancho: !!extra,
     alMontar: (el, cerrar) => {
       $('#f-prov', el).onsubmit = (e) => {
@@ -2187,7 +2215,7 @@ async function vistaAjustesPagos(el) {
 async function adminAuditoria(el) {
   const r = await api('/api/auditoria');
   el.innerHTML = `<div class="tabla-wrap" style="max-height:65vh"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Entidad</th><th>Acción</th><th>Campo</th><th>Antes → Después</th></tr></thead><tbody>
-    ${r.auditoria.map(a => `<tr><td class="small mono">${fmtFH(a.ts)}</td><td class="small">${esc(a.usuario)}</td><td class="small">${a.entidad === 'factura' ? `<a href="#/factura/${esc(a.entidad_id)}">factura #${esc(a.entidad_id)}</a>` : esc([a.entidad, a.entidad_id].filter(x => x != null && x !== '').join(' ') || '—')}</td><td class="small">${esc(a.accion)}</td><td class="small mono">${esc(a.campo || '')}</td><td class="small mono">${esc(String(a.valor_anterior ?? '').slice(0, 80))} → ${esc(String(a.valor_nuevo ?? '').slice(0, 80))}</td></tr>`).join('')}
+    ${r.auditoria.map(a => `<tr><td class="small mono">${fmtFH(a.ts)}</td><td class="small">${esc(persona(a.usuario))}</td><td class="small">${a.entidad === 'factura' ? `<a href="#/factura/${esc(a.entidad_id)}">factura #${esc(a.entidad_id)}</a>` : esc([a.entidad, a.entidad_id].filter(x => x != null && x !== '').join(' ') || '—')}</td><td class="small">${esc(a.accion)}</td><td class="small mono">${esc(a.campo || '')}</td><td class="small mono">${esc(String(a.valor_anterior ?? '').slice(0, 80))} → ${esc(String(a.valor_nuevo ?? '').slice(0, 80))}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
 
@@ -2196,7 +2224,7 @@ async function adminAuditoria(el) {
 // ---------------------------------------------------------------------------
 async function vistaMiCuenta(el) {
   const inst = typeof bloqueInstalar === 'function' ? bloqueInstalar() : '';
-  el.innerHTML = `<div class="encabezado"><div><h1>Mi cuenta</h1><p>${esc(S.user.email)} · rol ${esc(S.user.rol)}</p></div></div>
+  el.innerHTML = `<div class="encabezado"><div><h1>Mi cuenta</h1><p>${esc(persona(S.user.email))} · ${esc(S.user.email)} · rol ${esc(S.user.rol)}</p></div></div>
     ${inst}
     <div class="panel panel-pad" style="max-width:560px"><h2 style="margin-bottom:12px">Usuario y contraseña</h2>
       <p class="muted">Usás el mismo usuario en todas las herramientas de Lucciano's. La contraseña y los permisos se manejan desde el portal.</p>
@@ -2867,7 +2895,7 @@ async function vistaLote(el, id) {
   const aprobando = d.puede.resolver;
   const porCat = {};
   for (const it of d.items) (porCat[it.categoria] = porCat[it.categoria] || []).push(it);
-  const quien = (e) => esc(String(e || '').split('@')[0]);
+  const quien = (e) => esc(persona(e));
   const historialTxt = { crear_propuesta: 'armó la propuesta', editar_propuesta: 'la editó', enviar_a_aprobar: 'la envió al Director', retirar_propuesta: 'la retiró para editarla', resolver: 'la resolvió', marcar_pagado: 'marcó pagos', borrar_propuesta: 'la borró' };
 
   // Estado de la aprobación (solo Director)
@@ -3392,7 +3420,7 @@ new MutationObserver(() => {
 // Firma del Director: se muestra en la propuesta una vez que la resolvió (aprobó, aprobó en parte u observó todo)
 function firmaDirector(L, d, R) {
   if (!L.resuelto_at || !['aprobado', 'parcial', 'cerrado', 'rechazado'].includes(L.estado)) return '';
-  const nombre = L.resuelto_nombre || String(L.resuelto_por || '').split('@')[0];
+  const nombre = persona(L.resuelto_por) || L.resuelto_nombre;
   const t = String(L.resuelto_at);
   const f = new Date(t.replace(' ', 'T') + (/Z|[+-]\d{2}:?\d{2}$/.test(t) ? '' : 'Z'));
   const ok = !Number.isNaN(f.getTime());
