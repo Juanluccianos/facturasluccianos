@@ -2459,17 +2459,22 @@ function pasoMediosPago(d) {
     const its = [...d.items].sort((a, b) => String(a.proveedor).localeCompare(String(b.proveedor), 'es') || a.id - b.id);
     const sel = Object.fromEntries(its.map(i => [i.id, { medio: i.medio_previsto || i.medio_sugerido || 'Transferencia', detalle: i.medio_detalle || '' }]));
     const opciones = (v) => MEDIOS_PAGO.map(m => `<option ${m === v ? 'selected' : ''}>${m}</option>`).join('');
+    // 2.33.3: lo que se paga en dólares (p. ej. una factura en USD de Uruguay) se muestra en dólares, no convertido a la moneda local
+    const enUsd = (i) => i.moneda === 'USD' && i.importe_original != null && (d.lote?.moneda || 'PES') !== 'USD';
+    const usd = (v) => 'US$ ' + fmtNum.format(v);
+    const plata = (i) => enUsd(i) ? usd((i.importe < 0 ? -1 : 1) * Math.abs(Number(i.importe_original))) : $$m(i.importe);
     const resumen = () => {
       const t = {};
-      for (const i of its) t[sel[i.id].medio] = (t[sel[i.id].medio] || 0) + i.importe;
-      return Object.entries(t).map(([m, v]) => `<span class="tag">${esc(m)}: <b>${$$m(v)}</b></span>`).join(' ');
+      for (const i of its) { const k = sel[i.id].medio, x = (t[k] ||= { loc: 0, usd: 0, hayLoc: false, hayUsd: false });
+        if (enUsd(i)) { x.usd += (i.importe < 0 ? -1 : 1) * Math.abs(Number(i.importe_original)); x.hayUsd = true; } else { x.loc += i.importe; x.hayLoc = true; } }
+      return Object.entries(t).map(([m, x]) => `<span class="tag">${esc(m)}: <b>${[x.hayUsd ? usd(x.usd) : '', x.hayLoc ? $$m(x.loc) : ''].filter(Boolean).join(' + ')}</b></span>`).join(' ');
     };
     modal(`<h2>Medios de pago</h2>
       <p class="muted">Indicá cómo se va a pagar cada ítem antes de enviar la propuesta al Director. Se sugiere el último medio usado con cada proveedor.</p>
       <div class="medios-todos"><span class="small muted">Aplicar a todos:</span><select id="mp-todos"><option value="">—</option>${opciones('')}</select></div>
       <div class="medios-lista">${its.map(i => `<div class="medio-fila">
           <div class="medio-info"><b>${esc(i.proveedor)}</b><small>${esc(i.concepto || '')}</small></div>
-          <div class="medio-imp ${i.importe < 0 ? 'txt-neg' : ''}">${$$m(i.importe)}</div>
+          <div class="medio-imp ${i.importe < 0 ? 'txt-neg' : ''}" ${enUsd(i) ? `title="En Shares: ${esc($$m(i.importe))}"` : ''}>${plata(i)}</div>
           <select data-mp="${i.id}" aria-label="Medio de pago de ${esc(i.proveedor)}">${opciones(sel[i.id].medio)}</select>
           <input data-md="${i.id}" maxlength="120" placeholder="Detalle (opcional): banco, n.º de cheque…" value="${esc(sel[i.id].detalle)}"></div>`).join('')}</div>
       <div class="medios-res" id="mp-res">${resumen()}</div>
