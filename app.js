@@ -467,7 +467,7 @@ const MOTIVOS = {
   ARITMETICA: ['manual', 'Los importes no cierran', 'La suma de los componentes no da el total: corregí lo que se leyó mal.'],
   QR_INCONSISTENTE: ['manual', 'No coincide con el QR', 'Lo leído no coincide con el QR de ARCA.'],
   MONEDA: ['manual', 'Moneda extranjera', 'Completá el tipo de cambio: se registra en pesos.'],
-  FECHA: ['manual', 'Fecha rara', 'La fecha está fuera del rango esperado.'],
+  FECHA: ['manual', 'Fecha rara', 'La fecha está fuera del rango esperado o podría tener el día y el mes dados vuelta.'],
   CBU: ['manual', 'CBU distinto', 'El CBU no coincide con el del maestro: validalo antes de pagar.'],
   CBU_NUEVO: ['manual', 'CBU nuevo', 'CBU no registrado antes para este proveedor.'],
   ARCA_RECHAZADO: ['reclamar', 'ARCA no la valida', 'El comprobante no figura en ARCA como emitido: solicitá al proveedor que la corrija.'],
@@ -3609,7 +3609,7 @@ async function vistaNoFacturas(el) {
 // ===========================================================================
 const ESTADOS_EXT = { ext_recibida: ['En cola de lectura', 'b-recibida'], ext_leyendo: ['Leyendo', 'b-leyendo'], ext_revisar: ['Para revisar', 'b-excepcion'], ext_lista: ['Lista para Shares', 'b-lista'], ext_enviando: ['Enviando a Shares', 'b-enviando'], ext_cargada: ['Cargada en Shares', 'b-cargada'], ext_error: ['Error Shares', 'b-error_shares'], ext_rechazada: ['Rechazada', 'b-rechazada'] };
 const badgeExt = (e) => `<span class="badge ${(ESTADOS_EXT[e] || [])[1] || ''}">${esc((ESTADOS_EXT[e] || [e])[0])}</span>`;
-const MOTIVOS_EXT = { LECTURA: 'No se pudo leer', NO_ES_FACTURA: 'No parece factura', PROVEEDOR: 'Proveedor sin identificar', FALTAN_DATOS: 'Faltan datos', FECHA_FUTURA: 'Fecha futura', NO_CUADRA: 'No cuadra', ALICUOTA_PENDIENTE: 'IVA pendiente de Shares', RETENCION_PENDIENTE: 'Retención pendiente de Shares', ALICUOTA: 'Alícuota rara', RETENCION: 'Retención fuera de Italia/España', CUENTA_RETENCION: 'Falta la cuenta de retención', REPARTO: 'Reparto sin renglones', REPARTO_PROPUESTO: 'Reparto propuesto', REPARTO_NO_CIERRA: 'Renglones no cierran', CUENTA: 'Falta la cuenta', DUPLICADA: 'Duplicada', YA_EN_SHARES: 'Ya está en Shares', PROVEEDOR_POR_NOMBRE: 'Proveedor por nombre', SHARES_SIN_CONTROL: 'Sin control en Shares' };
+const MOTIVOS_EXT = { LECTURA: 'No se pudo leer', NO_ES_FACTURA: 'No parece factura', PROVEEDOR: 'Proveedor sin identificar', FALTAN_DATOS: 'Faltan datos', FECHA_FUTURA: 'Fecha futura', FECHA_DUDOSA: 'Fecha dudosa', FECHA_CORREGIDA: 'Fecha corregida', NO_CUADRA: 'No cuadra', ALICUOTA_PENDIENTE: 'IVA pendiente de Shares', RETENCION_PENDIENTE: 'Retención pendiente de Shares', ALICUOTA: 'Alícuota rara', RETENCION: 'Retención fuera de Italia/España', CUENTA_RETENCION: 'Falta la cuenta de retención', REPARTO: 'Reparto sin renglones', REPARTO_PROPUESTO: 'Reparto propuesto', REPARTO_NO_CIERRA: 'Renglones no cierran', CUENTA: 'Falta la cuenta', DUPLICADA: 'Duplicada', YA_EN_SHARES: 'Ya está en Shares', PROVEEDOR_POR_NOMBRE: 'Proveedor por nombre', SHARES_SIN_CONTROL: 'Sin control en Shares' };
 const esExt = () => !!S.soc && S.soc !== 'ARGENTINA';
 const socActual = () => (S.socs || []).find(s => s.sigla === S.soc) || { sigla: S.soc, nombre: S.soc };
 const nroExt = (f) => f.numero_original || (f.numero != null ? `${String(f.pto_vta ?? '').padStart(4, '0')}-${String(f.numero).padStart(8, '0')}` : '—');
@@ -4884,7 +4884,7 @@ const MOTIVO_TXT = {
   PROVEEDOR_POR_NOMBRE: 'Proveedor reconocido solo por el nombre', PROVEEDOR_COND_IVA: 'Condición de IVA del proveedor', CBU: 'CBU', CBU_NUEVO: 'CBU nuevo o distinto',
   DESTINATARIO: 'No está dirigida a la empresa', DUPLICADO: 'Posible duplicada', DUPLICADA: 'Duplicada', YA_EN_SHARES: 'Ya está en Shares',
   ARCA_RECHAZADO: 'ARCA la rechazó', ARCA_PENDIENTE: 'ARCA todavía no la constató', ARCA_ERROR: 'ARCA no respondió', ARCA_OBS: 'ARCA con observaciones',
-  FECHA: 'Fecha fuera de lo esperado', FECHA_FUTURA: 'Fecha futura', MONEDA: 'Moneda extranjera', FACTURA_B: 'Factura B o C', TIPO_NO_SOPORTADO: 'Tipo de comprobante no contemplado',
+  FECHA: 'Fecha fuera de lo esperado', FECHA_FUTURA: 'Fecha futura', FECHA_DUDOSA: 'Fecha dudosa', FECHA_CORREGIDA: 'Fecha corregida', MONEDA: 'Moneda extranjera', FACTURA_B: 'Factura B o C', TIPO_NO_SOPORTADO: 'Tipo de comprobante no contemplado',
   FALTAN_DATOS: 'Faltan datos', IA_OBS: 'Observación de la IA', NO_ES_FACTURA: 'Puede no ser una factura', RETENCION_PENDIENTE: 'Retención', ALICUOTA_PENDIENTE: 'Alícuota',
   FISCAL_MAPEO: 'Mapeo de percepciones', SHARES_CONSULTA: 'No se pudo consultar Shares', SHARES_SIN_CONTROL: 'Sin control contra Shares',
 };
