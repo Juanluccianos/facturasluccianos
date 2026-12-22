@@ -1042,3 +1042,6 @@ table.tabla-manuales td.prof-id, .prof-id { white-space: nowrap !important; over
   table.tabla-manuales td:last-child { grid-column: 3 / -1; display: flex; justify-content: flex-end; align-items: flex-end; gap: 4px; }
   table.tabla-manuales td:last-child::before { display: none; }
 }
+
+/* Textos de encabezado y descripciones a todo el ancho (sin cortarse a media pantalla) */
+.encabezado p, .bienv p, .hero p, .cfg-row .d, .titular, .aviso-puesto { max-width: none; }
