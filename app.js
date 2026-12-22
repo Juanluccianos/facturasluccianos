@@ -4055,6 +4055,7 @@ async function adminGastoIA(el, fresco = false) {
     porSociedad: socs.map(s => ({ nombre: s.nombre, meses: s.meses })),
     extras: [['Esperando lectura', String(r.cola?.fila || 0)], ['Leyéndose', String(r.cola?.leyendo || 0)], r.pausa_hasta ? ['Lectura en pausa hasta', r.pausa_hasta] : null],
   }) + `<p class="small muted" style="margin-top:6px">Por sociedad: cada factura de afuera anota lo que costó leerla; Argentina es el total de Facturas menos lo de afuera. <a href="#" id="b-ia-act">Actualizar ahora</a></p>`;
+  iaConectar(el);
   $('#b-ia-act', el).onclick = (e) => { e.preventDefault(); adminGastoIA(el, true); };
 }
 
@@ -4499,6 +4500,21 @@ function cfgEstilos() {
   .cfg-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, #e5e3de); margin: 0 0 16px; }
   .cfg-tabs button { border: 0; background: none; padding: 9px 12px; font: inherit; font-weight: 600; font-size: 14px; color: var(--muted, var(--ink-soft, #6c6a62)); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .cfg-tabs button.on { color: var(--text, var(--ink, #1c1b16)); border-bottom-color: var(--accent, #4f7a28); }
+  .ia-c { border: 1px solid var(--c-line); border-radius: 12px; background: var(--c-s); overflow: hidden; }
+  .ia-f { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto 92px 52px; gap: 16px; align-items: center; padding: 16px 18px; border-top: 1px solid var(--c-line); }
+  .ia-f:first-child { border-top: 0; }
+  .ia-l { width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--c-line); background: #fff; color: #1c1b16; display: grid; place-items: center; overflow: hidden; transition: opacity .18s; }
+  .ia-l > * { grid-area: 1 / 1; } .ia-l b { font-size: 19px; font-weight: 700; } .ia-l b[hidden] { display: none; } .ia-l img { width: 30px; height: 30px; object-fit: contain; }
+  .ia-n { min-width: 0; } .ia-n b { display: block; font-size: 17px; font-weight: 700; line-height: 1.3; } .ia-n small { display: block; font-size: 13px; color: var(--c-mut); }
+  .ia-u { text-align: right; } .ia-u b { display: block; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; } .ia-u small { font-size: 12px; color: var(--c-mut); white-space: nowrap; }
+  .ia-f.off .ia-l { opacity: .4; } .ia-f.off .ia-n b { color: var(--c-mut); }
+  .cfg-b.off { color: var(--c-mut); background: var(--c-s2); }
+  .ia-s { position: relative; width: 52px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: var(--line-strong, #cfccc4); cursor: pointer; transition: background .18s; }
+  .ia-s::before { content: ''; position: absolute; width: 24px; height: 24px; left: 3px; top: 3px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .28); transition: transform .18s; }
+  .ia-s[aria-checked="true"] { background: var(--accent, #4f7a28); } .ia-s[aria-checked="true"]::before { transform: translateX(22px); }
+  .ia-s:focus-visible { outline: 2px solid var(--accent, #4f7a28); outline-offset: 2px; }
+  .ia-m { margin: 10px 2px 0; font-size: 13px; color: var(--c-mut); } .ia-m.mal { color: var(--c-neg); }
+  @media (max-width: 640px) { .ia-f { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px 12px; padding: 14px; } .ia-l { width: 40px; height: 40px; } .ia-s { grid-column: 3; grid-row: 1; justify-self: end; } .ia-f .cfg-b { grid-column: 2; } .ia-u { grid-column: 3; display: flex; gap: 5px; align-items: baseline; } .ia-u b { font-size: 14px; } }
   @media (max-width: 640px) { .cfg-f { grid-template-columns: 80px minmax(0, 1fr); } .cfg-a { grid-column: 2; justify-content: flex-start; } }
   </style>`);
 }
@@ -4514,8 +4530,50 @@ function saludHtml(bloques, pie = '') {
 const cfgUSD = (v) => 'US$ ' + (Number(v) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const CFG_MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const cfgMes = (m) => { const [y, mm] = String(m).split('-'); return `${CFG_MES[Number(mm) - 1] || mm} ${String(y).slice(2)}`; };
-const CFG_MODELO = { disponible: ['Disponible', 'ok'], enfermo: ['En pausa por fallas', 'no'], en_pausa_por_minuto: ['En pausa un minuto', 'no'], sin_credito: ['Sin crédito', 'no'], no_disponible: ['No disponible', 'no'], cuota_diaria_agotada: ['Cuota del día agotada', 'no'], sin_cuota_gratuita: ['Sin cuota gratis', 'no'] };
-// Pestaña IA: lo que gasta esta app y todas, mes a mes, y los modelos en uso (todo sale de gemini-luccianos)
+// ---- Interruptor de Claude y Gemini (bloque común; gemini-luccianos 1.7.0). Uno solo para todas las apps. ----
+// iaProvHtml(ps) lo dibuja; iaConectar(el) lo activa y trae el estado al día (otra app pudo haberlo cambiado).
+const IA_LOGOS = 'https://herramientas.luccianos.com.ar/img/ia-';   // ia-claude.png e ia-gemini.png; si no están, se ve la inicial
+function iaProvHtml(ps, aviso = '') {
+  if (!ps || !ps.length) return '<p class="cfg-d">Consultando…</p>';
+  const c = ps.find(x => x.id === 'claude'), g = ps.find(x => x.id === 'gemini'), on = (x) => !!x && x.activo;
+  const PROB = { sin_credito: 'Sin crédito', clave_invalida: 'Clave inválida', pausa: 'En pausa por fallas' };
+  const chip = (x) => {
+    if (!x.activo) return ['Apagado', 'off'];
+    if (x.problema) return [PROB[x.problema] || 'Con problemas', 'no'];
+    if (x.id === 'claude') return [on(g) ? 'Principal' : 'Lee todo', 'ok'];
+    return !on(c) ? ['Lee todo', 'ok'] : c.problema ? ['Leyendo ahora', 'ok'] : ['Si falla Claude', 'off'];
+  };
+  const fila = (x) => { const [t, k] = chip(x); return `<div class="ia-f${x.activo ? '' : ' off'}">
+      <span class="ia-l"><b>${cfgEsc(x.nombre[0])}</b><img src="${IA_LOGOS}${cfgEsc(x.id)}.png" alt="" onload="this.previousElementSibling.hidden=true" onerror="this.remove()"></span>
+      <span class="ia-n"><b>${cfgEsc(x.nombre)}</b><small>${cfgEsc(x.modelo_nombre || 'El más nuevo disponible')}</small></span>
+      <span class="cfg-b ${k}">${t}</span>
+      <span class="ia-u"><b>${Number(x.lecturas_hoy || 0).toLocaleString('es-AR')}</b><small>lecturas hoy</small></span>
+      <button type="button" class="ia-s" role="switch" data-ia="${cfgEsc(x.id)}" aria-checked="${x.activo ? 'true' : 'false'}" aria-label="Usar ${cfgEsc(x.nombre)}"></button></div>`; };
+  const quien = (x) => { if (!x || !x.cambiado_at) return ''; const d = new Date(x.cambiado_at.replace(' ', 'T') + 'Z'); const f = d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }); return x.por ? ` A ${x.nombre} lo apagó ${x.por} el ${f}.` : ` ${x.nombre} está apagado desde el ${f}.`; };
+  const txt = aviso || (on(c) && on(g) ? 'Lee Claude. Si falla o se queda sin crédito, sigue Gemini.' : on(c) ? 'Lee solo Claude.' + quien(g) : 'Lee solo Gemini. A Claude no se lo llama hasta que se vuelva a prender.' + quien(c));
+  return `<div class="ia-c">${ps.map(fila).join('')}</div><p class="ia-m${aviso ? ' mal' : ''}" aria-live="polite" aria-atomic="true">${cfgEsc(txt)}${aviso ? '' : ' El cambio vale para todas las apps.'}</p>`;
+}
+let iaCola = Promise.resolve(), iaTurno = 0;
+function iaConectar(el) {
+  const caja = el.querySelector('[data-ia-prov]'); if (!caja) return;
+  let ps = null; try { ps = JSON.parse(caja.dataset.iaProv || 'null'); } catch (e) { ps = null; }
+  const pintar = (aviso) => { const f = caja.contains(document.activeElement) ? document.activeElement.dataset?.ia : null; caja.innerHTML = iaProvHtml(ps, aviso); if (f) caja.querySelector(`[data-ia="${f}"]`)?.focus(); };
+  const t0 = iaTurno;
+  api('/api/ia/proveedor').then(r => { if (r.proveedores && t0 === iaTurno && JSON.stringify(r.proveedores) !== JSON.stringify(ps)) { ps = r.proveedores; pintar(); } else if (!ps) { caja.innerHTML = '<p class="cfg-e">No se pudo consultar el estado.</p>'; } })
+    .catch(e => { if (!ps) caja.innerHTML = `<p class="cfg-e">${cfgEsc(e.message)}</p>`; });
+  caja.onclick = (e) => {
+    const b = e.target.closest('[data-ia]'); if (!b || !ps) return;
+    const x = ps.find(p => p.id === b.dataset.ia), otro = ps.find(p => p.id !== b.dataset.ia), activo = !x.activo;
+    if (!activo && !(otro && otro.activo)) { pintar(otro ? `Tiene que quedar uno prendido. Para apagar ${x.nombre}, primero hay que prender ${otro.nombre}.` : 'Tiene que quedar uno prendido.'); return; }
+    // Se ve en el acto y se guarda por detrás; si no se pudo guardar, vuelve a como estaba
+    const antes = ps, turno = ++iaTurno;
+    ps = ps.map(p => p.id === x.id ? { ...p, activo, problema: null, por: null, cambiado_at: null } : p); pintar();
+    iaCola = iaCola.then(() => api('/api/ia/proveedor', { method: 'POST', body: { proveedor: x.id, activo } }))
+      .then(r => { if (turno === iaTurno && r.proveedores) { ps = r.proveedores; pintar(); } })
+      .catch(err => { if (turno === iaTurno) { ps = antes; pintar('No se guardó el cambio. ' + err.message); } });
+  };
+}
+// Pestaña IA: qué IA se usa y lo que gasta esta app y todas, mes a mes (todo sale de gemini-luccianos)
 function iaHtml(g, { extras = [], porSociedad = null } = {}) {
   cfgEstilos();
   if (!g) return '<div class="cfg"><p class="cfg-d">Esta app no está conectada al servicio de lectura con IA.</p></div>';
@@ -4541,7 +4599,6 @@ function iaHtml(g, { extras = [], porSociedad = null } = {}) {
       ${filas.map(f => `<tr class="${f.esta ? 'esta' : ''}"><td><b>${cfgEsc(f.nombre)}</b>${f.esta ? '<small>esta app</small>' : ''}</td>${meses.map(m => `<td class="n">${f.meses[m] ? cfgUSD(f.meses[m].usd) : '<span style="color:var(--c-mut)">—</span>'}</td>`).join('')}</tr>`).join('')}
       ${filas.length > 1 ? `<tr class="tot"><td>Total</td>${meses.map(m => `<td class="n">${filas.some(f => f.meses[m]) ? cfgUSD(tm(m)) : '<span style="color:var(--c-mut)">—</span>'}</td>`).join('')}</tr>` : ''}</tbody></table></div>`;
   };
-  const modelos = (g.cadena_preciso || []).filter(m => m && m.modelo);
   return `<div class="cfg">
     <div class="cfg-k">
       <div><small>Esta app este mes</small><strong>${cfgUSD(p.gasto_app_usd)}</strong><span>${cfgEsc(p.app_nombre || '')}</span></div>
@@ -4549,13 +4606,10 @@ function iaHtml(g, { extras = [], porSociedad = null } = {}) {
       <div><small>Tope mensual</small><strong>${p.tope_usd != null ? cfgUSD(p.tope_usd) : '—'}</strong><span>${p.porcentaje != null ? `usado ${p.porcentaje}%` : 'entre todas las apps'}</span></div>
       <div><small>Costo por lectura</small><strong>${p.costo_promedio_usd != null ? cfgUSD(p.costo_promedio_usd) : '—'}</strong><span>promedio del mes</span></div>
     </div>
+    <div class="cfg-t">Lectura automática de comprobantes</div>
+    <div data-ia-prov="${cfgEsc(JSON.stringify(g.proveedores || null))}">${iaProvHtml(g.proveedores)}</div>
     ${tabla('Esta app, por sociedad', 'Sociedad', porSociedad) || '<div class="cfg-t">Esta app, por sociedad</div><p class="cfg-d">Todavía sin gasto registrado.</p>'}
     ${tabla('Todas las apps, mes a mes', 'App', filasApps)}
-    <div class="cfg-t">Modelos en uso · se prueban en este orden</div>
-    ${modelos.length ? `<div class="cfg-tw"><table class="cfg-tb"><thead><tr><th>Modelo</th><th>Estado</th><th class="n">Llamadas hoy</th><th class="n">Errores hoy</th></tr></thead><tbody>
-      ${modelos.map(m => { const [t, c] = CFG_MODELO[m.estado] || [m.estado, 'no']; return `<tr><td><span class="cfg-mono">${cfgEsc(m.modelo)}</span><small>${cfgEsc(m.familia || '')}</small></td>
-        <td><span class="cfg-b ${c}">${cfgEsc(t)}</span>${m.hasta_ar ? `<small>hasta las ${cfgEsc(m.hasta_ar)}</small>` : ''}${m.estado !== 'disponible' && m.ultimo_error ? `<small>${cfgEsc(String(m.ultimo_error).slice(0, 100))}</small>` : ''}</td>
-        <td class="n">${m.llamadas_hoy || 0}</td><td class="n">${m.errores_hoy || 0}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="cfg-d">Sin datos de los modelos.</p>'}
     <div class="cfg-pie">${extras.filter(Boolean).map(([k, v]) => `${cfgEsc(k)}: <b>${cfgEsc(v)}</b>`).join(' · ')}${extras.length ? '<br>' : ''}En dólares, como cobra el servicio. El tope es compartido entre todas las apps.</div>
   </div>`;
 }
