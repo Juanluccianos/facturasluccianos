@@ -2705,7 +2705,7 @@ async function vistaPropuestaEditar(el, id) {
   const monPagoCelda = (f) => {
     if (!st.sel.has(f.factura_id)) return '<span class="muted small">—</span>';
     const u = st.usd.has(f.factura_id);
-    return `<div class="pago-mon"><select data-mon="${f.factura_id}" aria-label="Moneda de pago"><option value="">$U pesos</option><option value="USD" ${u ? 'selected' : ''}>US$ dólares</option></select>${u ? `<input data-usd="${f.factura_id}" type="number" step="0.01" min="0" inputmode="decimal" class="num" placeholder="Importe en US$" aria-label="Importe en dólares" value="${esc(st.usd.get(f.factura_id) || '')}">` : ''}</div>`;
+    return `<div class="pago-mon"><select data-mon="${f.factura_id}" aria-label="Moneda de pago"><option value="">$ UY pesos</option><option value="USD" ${u ? 'selected' : ''}>US$ dólares</option></select>${u ? `<input data-usd="${f.factura_id}" type="number" step="0.01" min="0" inputmode="decimal" class="num" placeholder="Importe en US$" aria-label="Importe en dólares" value="${esc(st.usd.get(f.factura_id) || '')}">` : ''}</div>`;
   };
   const pintarCand = () => {
     const q = ($('#q').value || '').trim().toLowerCase();
@@ -2768,8 +2768,8 @@ async function vistaPropuestaEditar(el, id) {
   const celdaImporte = (m, i) => {
     const inp = `<input data-m="${i}" data-k="importe" type="number" step="0.01" min="0" inputmode="decimal" class="num" value="${esc(m.importe ?? '')}" aria-label="Importe" style="width:130px">`;
     if (!pagaUsd()) return `<td data-l="Importe">${inp}</td>`;
-    return `<td data-l="Importe"><div class="man-mon"><select data-mmon="${i}" aria-label="Moneda de pago"><option value="">$U</option><option value="USD" ${manUsd(m) ? 'selected' : ''}>US$</option></select>${inp}</div></td>
-        <td data-l="Cotización">${manUsd(m) ? `<input data-m="${i}" data-k="cotizacion" type="number" step="0.0001" min="0" inputmode="decimal" class="num" value="${esc(m.cotizacion ?? '')}" placeholder="$U por US$" aria-label="Cotización">` : '<input class="num" value="" disabled aria-label="Cotización">'}</td>`;
+    return `<td data-l="Importe"><div class="man-mon"><select data-mmon="${i}" aria-label="Moneda de pago"><option value="">$ UY</option><option value="USD" ${manUsd(m) ? 'selected' : ''}>US$</option></select>${inp}</div></td>
+        <td data-l="Cotización">${manUsd(m) ? `<input data-m="${i}" data-k="cotizacion" type="number" step="0.0001" min="0" inputmode="decimal" class="num" value="${esc(m.cotizacion ?? '')}" placeholder="$ UY por US$" aria-label="Cotización">` : '<input class="num" value="" disabled aria-label="Cotización">'}</td>`;
   };
   const pintarManuales = () => {
     $('#manuales').innerHTML = (st.manuales.length ? `<div class="tabla-wrap"><table class="tabla-manuales${pagaUsd() ? ' con-usd' : ''}"><colgroup><col class="c-prov"><col class="c-id"><col class="c-mot"><col class="c-cat"><col class="c-iban"><col class="c-imp">${pagaUsd() ? '<col class="c-cot">' : ''}<col class="c-acc"></colgroup><thead><tr><th>Proveedor / beneficiario</th><th>${esExt() ? 'Id. fiscal' : 'CUIT'}</th><th>Motivo</th><th>Categoría</th><th>${txtBanco()}</th><th class="num">Importe${pagaUsd() ? '' : ' ' + esc(S.simbolo || '$')}</th>${pagaUsd() ? '<th class="num" title="Pesos uruguayos por dólar">Cotización</th>' : ''}<th></th></tr></thead><tbody>
@@ -3640,7 +3640,7 @@ const PADRON_TXT = { sin_armar: 'Todavía no se armó', pendiente: 'Por empezar 
 
 // ---- Moneda y datos bancarios según la sociedad ----
 const MONEDA_REG = { ITA: 'EUR', ESP: 'EUR', U: 'UYU', USA: 'USD', CL: 'CLP', PY: 'PYG', MAR: 'MAD' };
-const SIMBOLO = { PES: '$', EUR: '€', USD: 'US$', UYU: '$U', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
+const SIMBOLO = { PES: '$', EUR: '€', USD: 'US$', UYU: '$\u00a0UY', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
 const regionDeSigla = (s) => String(s || '').toUpperCase().replace(/\d+$/, '');
 const monedaSoc = (sigla) => !sigla || sigla === 'ARGENTINA' ? 'PES' : (MONEDA_REG[regionDeSigla(sigla)] || 'PES');
 function ponerMoneda(mon) { S.monLoc = mon || 'PES'; S.simbolo = SIMBOLO[S.monLoc] || S.monLoc; }
@@ -4684,7 +4684,7 @@ async function routerTeso(h) {
 }
 // Fecha de hoy en Argentina (AAAA-MM-DD)
 const hoyTeso = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-const SIMB_TESO = { EUR: '€', USD: 'US$', UYU: '$U', PES: '$', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
+const SIMB_TESO = { EUR: '€', USD: 'US$', UYU: '$\u00a0UY', PES: '$', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
 const plataTeso = (mon, v) => `${SIMB_TESO[mon] || mon} ${fmtNum.format(Number(v) || 0)}`;
 // 2.31.0: lo del mismo proveedor, a la misma cuenta y en la misma moneda va junto: un importe, un IBAN y, abajo, el detalle de cada factura
 function gruposTeso(l) {

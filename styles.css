@@ -1022,7 +1022,7 @@ tr.teso-det .btn-chico { padding-top: 2px; padding-bottom: 2px; }
 .fila-prof .prof-prov span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* 2.34.0: Uruguay: moneda y cotización en los pagos manuales */
 .man-mon { display: flex; gap: 6px; min-width: 0; }
-.man-mon select { flex: 0 0 74px; width: 74px !important; min-width: 0; }
+.man-mon select { flex: 0 0 84px; width: 84px !important; min-width: 0; }
 .man-mon input { flex: 1 1 0; width: auto !important; min-width: 0; }
 @media (min-width: 701px) {
   table.tabla-manuales.con-usd col.c-prov { width: 14%; } table.tabla-manuales.con-usd col.c-id { width: 11%; } table.tabla-manuales.con-usd col.c-mot { width: 15%; }
