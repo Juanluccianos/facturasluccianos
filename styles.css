@@ -1020,6 +1020,15 @@ tr.teso-det .btn-chico { padding-top: 2px; padding-bottom: 2px; }
 }
 .fila-prof .prof-prov { width: 100%; justify-content: flex-start; min-width: 0; }
 .fila-prof .prof-prov span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 2.34.0: Uruguay: moneda y cotización en los pagos manuales */
+.man-mon { display: flex; gap: 6px; min-width: 0; }
+.man-mon select { flex: 0 0 74px; width: 74px !important; min-width: 0; }
+.man-mon input { flex: 1 1 0; width: auto !important; min-width: 0; }
+@media (min-width: 701px) {
+  table.tabla-manuales.con-usd col.c-prov { width: 14%; } table.tabla-manuales.con-usd col.c-id { width: 11%; } table.tabla-manuales.con-usd col.c-mot { width: 15%; }
+  table.tabla-manuales.con-usd col.c-cat { width: 11%; } table.tabla-manuales.con-usd col.c-iban { width: 10%; } table.tabla-manuales.con-usd col.c-imp { width: 17%; }
+  table.tabla-manuales.con-usd col.c-cot { width: 10%; } table.tabla-manuales.con-usd col.c-acc { width: 12%; }
+}
 table.tabla-manuales td.prof-id, .prof-id { white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; }
 .prof-mot { display: flex; align-items: stretch; min-width: 0; margin: 0; }
 .prof-mot span { flex: 0 0 auto; padding: 0 8px; font: 600 12px var(--sans); color: var(--accent); background: var(--accent-soft); border: 1px solid var(--line-strong); border-right: 0; border-radius: var(--r-sm) 0 0 var(--r-sm); display: flex; align-items: center; }
@@ -1041,6 +1050,8 @@ table.tabla-manuales td.prof-id, .prof-id { white-space: nowrap !important; over
   table.tabla-manuales td.prof-id { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 8px !important; }
   table.tabla-manuales td:last-child { grid-column: 3 / -1; display: flex; justify-content: flex-end; align-items: flex-end; gap: 4px; }
   table.tabla-manuales td:last-child::before { display: none; }
+  table.tabla-manuales.con-usd tbody tr { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.7fr) minmax(0, 1.4fr) minmax(138px, 1.2fr); }
+  table.tabla-manuales.con-usd td:last-child { grid-column: 4 / -1; }
 }
 
 /* Textos de encabezado y descripciones a todo el ancho (sin cortarse a media pantalla) */
