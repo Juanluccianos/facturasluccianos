@@ -2022,7 +2022,7 @@ function htmlSaludGemini(g, extras = []) {
   const disponibles = (g.cadena_rapido || []).filter(m => m.estado === 'disponible').length;
   const estadoGeneral = !g.clave_cargada ? chip('mal', 'Falta la clave') : disponibles ? chip('ok', `${disponibles} de ${(g.cadena_rapido || []).length} modelos disponibles`) : chip('mal', 'Ningún modelo disponible ahora');
   const dato = (t, v) => `<div style="min-width:120px"><div style="font-size:12px;opacity:.65">${e(t)}</div><div style="font-size:18px;font-weight:700;font-variant-numeric:tabular-nums">${v}</div></div>`;
-  const usd = (n) => n == null ? '—' : 'US$ ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const usd = (n) => n == null ? '—' : 'USD ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const p = g.pago || {};
   const nombresApp = { efectivo: 'Facturas efectivo', viaticos: 'Viáticos', facturas: 'Facturas de proveedores' };
   const bloqueGasto = !p.activo ? '' : (() => {
@@ -2035,7 +2035,7 @@ function htmlSaludGemini(g, extras = []) {
       <div style="height:8px;border-radius:99px;background:rgba(127,127,127,.18);margin:12px 0 4px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${color}"></div></div>
       <div style="display:flex;flex-wrap:wrap;gap:22px;margin-top:10px">
         ${dato('Gastado este mes (todas las apps)', usd(p.gastado_usd))}${dato('Tope mensual', usd(p.tope_usd))}${dato('Usado', (Number(p.porcentaje) || 0).toLocaleString('es-AR') + ' %')}
-        ${dato('Proyección a fin de mes', usd(p.proyeccion_usd))}${dato('Costo promedio por lectura', p.costo_promedio_usd == null ? '—' : 'US$ ' + Number(p.costo_promedio_usd).toLocaleString('es-AR', { maximumFractionDigits: 4 }))}${dato('Esta app', usd(p.gasto_app_usd))}
+        ${dato('Proyección a fin de mes', usd(p.proyeccion_usd))}${dato('Costo promedio por lectura', p.costo_promedio_usd == null ? '—' : 'USD ' + Number(p.costo_promedio_usd).toLocaleString('es-AR', { maximumFractionDigits: 4 }))}${dato('Esta app', usd(p.gasto_app_usd))}
       </div>
       ${(p.por_app || []).length ? `<p style="font-size:12.5px;opacity:.75;margin:10px 0 0">Por app: ${p.por_app.map(x => `${e(nombresApp[x.app] || x.app)} ${usd(x.usd)}`).join(' · ')}${(p.por_modelo || []).length ? ` — Por modelo: ${p.por_modelo.map(x => `${e(x.modelo)} ${usd(x.usd)}`).join(' · ')}` : ''}</p>` : ''}
       <p style="font-size:12px;opacity:.65;margin:8px 0 0">Mes calendario (se reinicia el día 1). Precios cargados al ${p.precios_al ? e(String(p.precios_al).split('-').reverse().join('/')) : '—'}: si Google o Anthropic los cambian, se actualizan en la tabla de precios. ${p.claude ? '' : 'Falta la clave de Claude. '}${p.gemini ? '' : 'Falta la clave paga de Gemini.'}</p>
@@ -2461,7 +2461,7 @@ function pasoMediosPago(d) {
     const opciones = (v) => MEDIOS_PAGO.map(m => `<option ${m === v ? 'selected' : ''}>${m}</option>`).join('');
     // 2.33.3: lo que se paga en dólares (p. ej. una factura en USD de Uruguay) se muestra en dólares, no convertido a la moneda local
     const enUsd = (i) => i.moneda === 'USD' && i.importe_original != null && (d.lote?.moneda || 'PES') !== 'USD';
-    const usd = (v) => 'US$ ' + fmtNum.format(v);
+    const usd = (v) => 'USD ' + fmtNum.format(v);
     const plata = (i) => enUsd(i) ? usd((i.importe < 0 ? -1 : 1) * Math.abs(Number(i.importe_original))) : $$m(i.importe);
     const resumen = () => {
       const t = {};
@@ -2638,7 +2638,7 @@ async function vistaPropuestaEditar(el, id) {
   const empresas = (emps.empresas || []).filter(e => e.activa !== 0);
   if (!empresas.length) throw new Error('No hay ninguna sociedad cargada.');
   const cfg = lotes.config || { dia_pago: 5 };
-  // 2.34.0: Uruguay: los pagos manuales y las proformas también se pueden pagar en dólares (importe en US$ + cotización)
+  // 2.34.0: Uruguay: los pagos manuales y las proformas también se pueden pagar en dólares (importe en USD + cotización)
   const montoMan = (i) => /^U\d*$/.test(String(previo?.lote.cuit_empresa || '')) && i.moneda === 'USD' && i.importe_original
     ? { importe: i.importe_original, moneda_pago: 'USD', cotizacion: i.cotizacion || '' } : { importe: i.importe };
   // Estado del editor
@@ -2699,13 +2699,13 @@ async function vistaPropuestaEditar(el, id) {
   const pintarBarra = () => {
     const t = totales();
     $('#barra-tot').innerHTML = `<div class="small muted">${plu(t.n, 'pago', 'pagos')} · ${Object.keys(CAT_PAGO).map(k => `${dotCat(k)}${esc(nomCat(k))} ${$$corto(t.por[k].total)}`).join(' · ')}</div>
-        <div style="font:800 22px var(--display)">${$$m(t.total)}</div>${t.enUsd || t.usd ? `<div class="small">Se paga: <b>${$$m(t.total - t.enUsd)}</b> + <b>US$ ${fmtNum.format(t.usd)}</b>${t.sinUsd ? ` <span class="txt-neg">· falta el importe en US$ de ${t.sinUsd}</span>` : ''}</div>` : ''}${t.neg.length ? `<div class="small txt-neg con-ico">${ICO.alert}Las NC de ${esc(t.neg.join(', '))} superan sus facturas</div>` : ''}`;
+        <div style="font:800 22px var(--display)">${$$m(t.total)}</div>${t.enUsd || t.usd ? `<div class="small">Se paga: <b>${$$m(t.total - t.enUsd)}</b> + <b>USD ${fmtNum.format(t.usd)}</b>${t.sinUsd ? ` <span class="txt-neg">· falta el importe en USD de ${t.sinUsd}</span>` : ''}</div>` : ''}${t.neg.length ? `<div class="small txt-neg con-ico">${ICO.alert}Las NC de ${esc(t.neg.join(', '))} superan sus facturas</div>` : ''}`;
   };
   // 2.25.0: Uruguay: moneda en que se paga cada factura (Shares la trae en pesos uruguayos)
   const monPagoCelda = (f) => {
     if (!st.sel.has(f.factura_id)) return '<span class="muted small">—</span>';
     const u = st.usd.has(f.factura_id);
-    return `<div class="pago-mon"><select data-mon="${f.factura_id}" aria-label="Moneda de pago"><option value="">$ UY pesos</option><option value="USD" ${u ? 'selected' : ''}>US$ dólares</option></select>${u ? `<input data-usd="${f.factura_id}" type="number" step="0.01" min="0" inputmode="decimal" class="num" placeholder="Importe en US$" aria-label="Importe en dólares" value="${esc(st.usd.get(f.factura_id) || '')}">` : ''}</div>`;
+    return `<div class="pago-mon"><select data-mon="${f.factura_id}" aria-label="Moneda de pago"><option value="">$ UY</option><option value="USD" ${u ? 'selected' : ''}>USD</option></select>${u ? `<input data-usd="${f.factura_id}" type="number" step="0.01" min="0" inputmode="decimal" class="num" placeholder="Importe en USD" aria-label="Importe en dólares" value="${esc(st.usd.get(f.factura_id) || '')}">` : ''}</div>`;
   };
   const pintarCand = () => {
     const q = ($('#q').value || '').trim().toLowerCase();
@@ -2768,8 +2768,8 @@ async function vistaPropuestaEditar(el, id) {
   const celdaImporte = (m, i) => {
     const inp = `<input data-m="${i}" data-k="importe" type="number" step="0.01" min="0" inputmode="decimal" class="num" value="${esc(m.importe ?? '')}" aria-label="Importe" style="width:130px">`;
     if (!pagaUsd()) return `<td data-l="Importe">${inp}</td>`;
-    return `<td data-l="Importe"><div class="man-mon"><select data-mmon="${i}" aria-label="Moneda de pago"><option value="">$ UY</option><option value="USD" ${manUsd(m) ? 'selected' : ''}>US$</option></select>${inp}</div></td>
-        <td data-l="Cotización">${manUsd(m) ? `<input data-m="${i}" data-k="cotizacion" type="number" step="0.0001" min="0" inputmode="decimal" class="num" value="${esc(m.cotizacion ?? '')}" placeholder="$ UY por US$" aria-label="Cotización">` : '<input class="num" value="" disabled aria-label="Cotización">'}</td>`;
+    return `<td data-l="Importe"><div class="man-mon"><select data-mmon="${i}" aria-label="Moneda de pago"><option value="">$ UY</option><option value="USD" ${manUsd(m) ? 'selected' : ''}>USD</option></select>${inp}</div></td>
+        <td data-l="Cotización">${manUsd(m) ? `<input data-m="${i}" data-k="cotizacion" type="number" step="0.0001" min="0" inputmode="decimal" class="num" value="${esc(m.cotizacion ?? '')}" placeholder="$ UY por USD" aria-label="Cotización">` : '<input class="num" value="" disabled aria-label="Cotización">'}</td>`;
   };
   const pintarManuales = () => {
     $('#manuales').innerHTML = (st.manuales.length ? `<div class="tabla-wrap"><table class="tabla-manuales${pagaUsd() ? ' con-usd' : ''}"><colgroup><col class="c-prov"><col class="c-id"><col class="c-mot"><col class="c-cat"><col class="c-iban"><col class="c-imp">${pagaUsd() ? '<col class="c-cot">' : ''}<col class="c-acc"></colgroup><thead><tr><th>Proveedor / beneficiario</th><th>${esExt() ? 'Id. fiscal' : 'CUIT'}</th><th>Motivo</th><th>Categoría</th><th>${txtBanco()}</th><th class="num">Importe${pagaUsd() ? '' : ' ' + esc(S.simbolo || '$')}</th>${pagaUsd() ? '<th class="num" title="Pesos uruguayos por dólar">Cotización</th>' : ''}<th></th></tr></thead><tbody>
@@ -2869,10 +2869,10 @@ async function vistaPropuestaEditar(el, id) {
     if (profs.some(m => !(Number(m.importe) > 0))) throw new Error('Completá el importe de cada proforma.');
     if (profs.some(m => m.subiendo)) await Promise.all(profs.map(m => m.subiendo).filter(Boolean));
     if (t.neg.length) throw new Error(`Las notas de crédito de ${t.neg.join(', ')} superan sus facturas: tildá las facturas o sacá la NC.`);
-    if (t.sinUsd) throw new Error(t.sinUsd === 1 ? 'Hay una factura marcada en dólares sin el importe en US$: completalo o pasala a pesos.' : `Hay ${t.sinUsd} facturas marcadas en dólares sin el importe en US$: completalos o pasalas a pesos.`);
+    if (t.sinUsd) throw new Error(t.sinUsd === 1 ? 'Hay una factura marcada en dólares sin el importe en USD: completalo o pasala a pesos.' : `Hay ${t.sinUsd} facturas marcadas en dólares sin el importe en USD: completalos o pasalas a pesos.`);
     const manU = st.manuales.filter(manUsd);
-    if (manU.some(m => !(Number(m.importe) > 0))) throw new Error('Completá el importe en dólares de cada pago manual en US$.');
-    if (manU.some(m => !(Number(m.cotizacion) > 1))) throw new Error('Completá la cotización (pesos uruguayos por dólar) de cada pago manual en US$.');
+    if (manU.some(m => !(Number(m.importe) > 0))) throw new Error('Completá el importe en dólares de cada pago manual en USD.');
+    if (manU.some(m => !(Number(m.cotizacion) > 1))) throw new Error('Completá la cotización (pesos uruguayos por dólar) de cada pago manual en USD.');
     const usdDe = (fid) => pagaUsd() && st.usd.has(fid) ? { moneda_pago: 'USD', importe_usd: Number(st.usd.get(fid)) || 0 } : {};
     const body = { cuit_empresa: st.empresa, fecha_pago: st.fecha, nota: $('#p-nota').value.trim(),
       facturas: [...st.sel.entries()].map(([factura_id, categoria]) => ({ factura_id, categoria, ...usdDe(factura_id) })),
@@ -2944,7 +2944,7 @@ async function vistaLote(el, id) {
         ${it.alertas?.length || decision || pagado ? `<div class="chips">${chipsAlertas(it.alertas)}${decision}${pagado}</div>` : ''}
         ${it.comentario ? `<div class="small con-ico fl-com">${ICO.chat}${esc(it.comentario)}</div>` : ''}
         ${aprobando ? `<input class="ip-coment" data-com="${it.id}" placeholder="Por qué no lo aprobás (obligatorio)" value="${esc(ap.coment[it.id] || '')}" ${sel ? 'hidden' : ''}>` : ''}</div>
-      <div class="fl-monto ${it.importe < 0 ? 'txt-neg' : ''}">${$$m(it.importe)}${L.sociedad_ext && it.moneda === 'USD' && it.importe_original ? `<small class="se-paga-usd">se paga US$ ${fmtNum.format(it.importe_original)}</small>` : !esMonLocal(it.moneda) ? `<small>${esc(it.moneda)} ${fmtNum.format(it.importe_original)}</small>` : ''}</div></div>`;
+      <div class="fl-monto ${it.importe < 0 ? 'txt-neg' : ''}">${$$m(it.importe)}${L.sociedad_ext && it.moneda === 'USD' && it.importe_original ? `<small class="se-paga-usd">se paga USD ${fmtNum.format(it.importe_original)}</small>` : !esMonLocal(it.moneda) ? `<small>${esc(it.moneda)} ${fmtNum.format(it.importe_original)}</small>` : ''}</div></div>`;
   };
   // Facturas agrupadas por proveedor
   const gruposDe = (its) => {
@@ -2982,7 +2982,7 @@ async function vistaLote(el, id) {
   };
   // Tarjetas de arriba: atajos a cada bloque (todo está en la misma página)
   const pestanas = () => `<div class="cat-tabs">
-      <button type="button" data-ir="resumen" class="cat-tab" style="--c:var(--ink)"><span class="ct-t">${ICO.chart}Total</span><span class="ct-v">${$$corto(R.total)}</span><span class="ct-s">${plu(R.items, 'pago', 'pagos')}${R.a_pagar?.USD ? ` · US$ ${fmtNum.format(R.a_pagar.USD)} en dólares` : ''}${aprobando && ap.sel.size < d.items.length ? ` · <b class="txt-neg">${d.items.length - ap.sel.size} sin aprobar</b>` : ''}</span></button>
+      <button type="button" data-ir="resumen" class="cat-tab" style="--c:var(--ink)"><span class="ct-t">${ICO.chart}Total</span><span class="ct-v">${$$corto(R.total)}</span><span class="ct-s">${plu(R.items, 'pago', 'pagos')}${R.a_pagar?.USD ? ` · USD ${fmtNum.format(R.a_pagar.USD)}` : ''}${aprobando && ap.sel.size < d.items.length ? ` · <b class="txt-neg">${d.items.length - ap.sel.size} sin aprobar</b>` : ''}</span></button>
       ${nombreCats.map(k => { const its = porCat[k]; const tot = its.reduce((a, i) => a + i.importe, 0); const nSel = its.filter(i => ap.sel.has(i.id)).length;
         return `<button type="button" data-ir="${k}" class="cat-tab" style="--c:${colCat(k)}"><span class="ct-t">${dotCat(k)}${esc(nomCat(k))}</span><span class="ct-v">${$$corto(tot)}</span>
           <span class="ct-s">${plu(its.length, 'pago', 'pagos')} · ${R.total ? Math.round(tot / R.total * 100) : 0}%${aprobando && nSel < its.length ? ` · <b class="txt-neg">${its.length - nSel} sin aprobar</b>` : ''}</span></button>`; }).join('')}</div>`;
@@ -3010,7 +3010,7 @@ async function vistaLote(el, id) {
       <section class="panel"><div class="panel-titulo"><h2>Vencimientos</h2><span class="muted small">pago del ${fmtF(L.fecha_pago)}</span></div><div class="panel-pad res-venc">
         ${[['vencidas', 'Ya vencidas', 'txt-neg'], ['hasta', 'Vencen hasta el día de pago', ''], ['despues', 'Vencen después (se adelantan)', 'txt-warn'], ['sin', 'Sin vencimiento', 'muted']].filter(([k]) => venc[k][0]).map(([k, t, c]) => `<div class="rv"><span class="${c}">${t}</span><span class="muted small">${plu(venc[k][0], 'pago', 'pagos')}</span><b>${$$m(venc[k][1])}</b></div>`).join('')}</div></section>
       <section class="panel"><div class="panel-titulo"><h2>Cómo se paga</h2></div><div class="panel-pad res-venc">
-        ${R.a_pagar?.USD ? Object.entries(R.a_pagar).map(([m, v]) => `<div class="rv"><span>${m === 'USD' ? 'En dólares' : 'En ' + esc(nombreMoneda())}</span><span class="muted small">${plu(d.items.filter(i => (i.moneda === 'USD') === (m === 'USD')).length, 'pago', 'pagos')}</span><b>${m === 'USD' ? 'US$ ' + fmtNum.format(v) : $$m(v)}</b></div>`).join('') : ''}
+        ${R.a_pagar?.USD ? Object.entries(R.a_pagar).map(([m, v]) => `<div class="rv"><span>${m === 'USD' ? 'En dólares' : 'En ' + esc(nombreMoneda())}</span><span class="muted small">${plu(d.items.filter(i => (i.moneda === 'USD') === (m === 'USD')).length, 'pago', 'pagos')}</span><b>${m === 'USD' ? 'USD ' + fmtNum.format(v) : $$m(v)}</b></div>`).join('') : ''}
         ${Object.entries(medios).sort((a, b) => b[1] - a[1]).map(([m, v]) => `<div class="rv"><span>${esc(m)}</span><span class="muted small">${R.total ? Math.round(v / R.total * 100) : 0}%</span><b>${$$m(v)}</b></div>`).join('')}
         ${alertas.length ? `<div class="rv"><span class="txt-neg">Pagos con alertas</span><span class="muted small">${alertas.length}</span><b>revisalos en su categoría</b></div>` : ''}</div></section>
       </div>
@@ -3640,7 +3640,7 @@ const PADRON_TXT = { sin_armar: 'Todavía no se armó', pendiente: 'Por empezar 
 
 // ---- Moneda y datos bancarios según la sociedad ----
 const MONEDA_REG = { ITA: 'EUR', ESP: 'EUR', U: 'UYU', USA: 'USD', CL: 'CLP', PY: 'PYG', MAR: 'MAD' };
-const SIMBOLO = { PES: '$', EUR: '€', USD: 'US$', UYU: '$\u00a0UY', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
+const SIMBOLO = { PES: '$', EUR: '€', USD: 'USD', UYU: '$\u00a0UY', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
 const regionDeSigla = (s) => String(s || '').toUpperCase().replace(/\d+$/, '');
 const monedaSoc = (sigla) => !sigla || sigla === 'ARGENTINA' ? 'PES' : (MONEDA_REG[regionDeSigla(sigla)] || 'PES');
 function ponerMoneda(mon) { S.monLoc = mon || 'PES'; S.simbolo = SIMBOLO[S.monLoc] || S.monLoc; }
@@ -3802,7 +3802,7 @@ async function cuentasExtF(forzar = false) {
   if (!S.cuentasExt || S.cuentasExt.pais !== S.soc || forzar) S.cuentasExt = { pais: S.soc, lista: (await api('/api/ext/cuentas?pais=' + S.soc + (forzar ? '&forzar=1' : ''))).cuentas };
   return S.cuentasExt.lista;
 }
-const fmtUSD = (v) => 'US$ ' + (Number(v) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtUSD = (v) => 'USD ' + (Number(v) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // ---- Inicio de la sociedad: el mismo tablero que Argentina ----
 async function vistaExtInicio(el) {
@@ -4549,7 +4549,7 @@ function saludHtml(bloques, pie = '') {
       <div><b>${cfgEsc(f.t)}</b>${f.det ? `<div class="cfg-d">${f.det}</div>` : ''}${f.err ? `<div class="cfg-e">${f.err}</div>` : ''}</div><div class="cfg-a">${f.accion || ''}</div></div>`).join('')}`).join('')}
     ${pie ? `<div class="cfg-pie">${pie}</div>` : ''}</div>`;
 }
-const cfgUSD = (v) => 'US$ ' + (Number(v) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cfgUSD = (v) => 'USD ' + (Number(v) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const CFG_MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const cfgMes = (m) => { const [y, mm] = String(m).split('-'); return `${CFG_MES[Number(mm) - 1] || mm} ${String(y).slice(2)}`; };
 // ---- Interruptor de Claude y Gemini (bloque común; gemini-luccianos 1.7.0). Uno solo para todas las apps. ----
@@ -4684,7 +4684,7 @@ async function routerTeso(h) {
 }
 // Fecha de hoy en Argentina (AAAA-MM-DD)
 const hoyTeso = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-const SIMB_TESO = { EUR: '€', USD: 'US$', UYU: '$\u00a0UY', PES: '$', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
+const SIMB_TESO = { EUR: '€', USD: 'USD', UYU: '$\u00a0UY', PES: '$', CLP: 'CLP$', PYG: '₲', MAD: 'MAD' };
 const plataTeso = (mon, v) => `${SIMB_TESO[mon] || mon} ${fmtNum.format(Number(v) || 0)}`;
 // 2.31.0: lo del mismo proveedor, a la misma cuenta y en la misma moneda va junto: un importe, un IBAN y, abajo, el detalle de cada factura
 function gruposTeso(l) {
