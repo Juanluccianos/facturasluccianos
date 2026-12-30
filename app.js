@@ -4714,7 +4714,7 @@ async function vistaTesoreria(el) {
     return;
   }
   const r = await api('/api/tesoreria' + (admin ? '?soc=' + encodeURIComponent(S.soc) : ''));
-  const nPend = r.lotes.reduce((a, l) => a + l.items.length, 0);
+  const nPend = r.lotes.reduce((a, l) => a + l.items.length, 0), nSinComp = r.pagados.filter(p => !p.comprobante_nombre).length;
   pintarContadores({ teso: nPend });
   // 2.25.0: totales por la moneda en que se paga (Uruguay: pesos uruguayos y dólares). solo_ver: admin (Ximena) mira sin marcar
   const totMon = {}, nMon = {};
@@ -4724,7 +4724,7 @@ async function vistaTesoreria(el) {
   const totLote = (l) => Object.entries(l.totales || { [l.moneda]: l.total }).map(([m, v]) => plataTeso(m, v)).join(' + ');
   el.innerHTML = `
     <div class="encabezado"><div><h1>Pagos a realizar</h1><p>${ver ? 'Lo que aprobó el Director y Tesorería tiene que pagar, por sociedad y fecha de pago, y lo que ya se pagó. Es solo para ver: los pagos los marca Tesorería.' : 'Lo que aprobó el Director, por sociedad y fecha de pago. Pagalos por transferencia y marcalos como pagados: a quien armó la propuesta le llega un aviso.'}</p></div>
-      <div class="acciones">${nPend ? `<button class="btn" id="b-excel">${ICO.doc}Bajar Excel</button>${ver ? '' : `<button class="btn btn-acento" id="b-comps">${ICO.upload}Subir comprobantes</button>`}` : ''}</div></div>
+      <div class="acciones">${nPend ? `<button class="btn" id="b-excel">${ICO.doc}Bajar Excel</button>` : ''}${!ver && (nPend || nSinComp) ? `<button class="btn btn-acento" id="b-comps">${ICO.upload}Subir comprobantes</button>` : ''}</div></div>
     ${ver ? '' : '<input type="file" id="cp-f" accept="application/pdf" multiple hidden><div id="cola-comp"></div>'}
     ${!r.sociedades.length ? `<div class="panel panel-pad"><p class="muted">Todavía no tenés sociedades asignadas para pagar. Solicitá el acceso a contabilidad.</p></div>` : ''}
     ${nPend ? `<div class="kpis" style="margin-bottom:16px">${Object.entries(totMon).map(([mon, t]) => `<div class="kpi"><div class="et">Para pagar en ${esc(mon)}</div><div class="val">${plataTeso(mon, t)}</div><div class="sub">${plu(nMon[mon] || 0, 'pago', 'pagos')}</div></div>`).join('')}</div>` : ''}
@@ -4743,9 +4743,9 @@ async function vistaTesoreria(el) {
       </tbody></table></div>
       ${ver ? '' : `<div class="panel-pad acciones" style="justify-content:flex-end"><span class="muted small" data-sel="${l.id}">Elegí los pagos que ya hiciste</span><button class="btn btn-acento" data-pagar="${l.id}" disabled>${ICO.check}Marcar como pagados</button></div>`}
     </section>`).join('') : `<div class="panel"><div class="vacio"><span class="grande">Nada para pagar</span>Cuando el Director apruebe una propuesta, aparece acá y te llega un mail.</div></div>`}
-    <div class="panel"><div class="panel-titulo"><h2>Pagados en los últimos 45 días</h2></div>
+    <div class="panel"><div class="panel-titulo"><h2>Pagados en los últimos 45 días</h2>${nSinComp ? `<span class="muted small">${ver ? `${nSinComp} sin comprobante` : `${nSinComp} sin comprobante: se cargan con “Subir comprobantes”`}</span>` : ''}</div>
       ${r.pagados.length ? `<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Sociedad</th><th>Proveedor</th><th>Referencia</th><th class="num">Importe</th><th></th></tr></thead><tbody>
-        ${r.pagados.map(p => `<tr><td class="mono">${fmtF(p.pagado_at)}</td><td>${esc(p.sociedad)}</td><td>${esc(p.proveedor || '—')}<small class="sub-celda">${esc(p.concepto || '')}</small></td><td class="small">${esc(p.pago_ref || '—')}</td><td class="num">${plataTeso(p.moneda_pago || p.moneda_soc, p.importe_pago ?? p.importe)}</td><td style="text-align:right;white-space:nowrap">${p.comprobante_nombre ? `<button class="btn-link small link-comp" data-comp="${p.id}" title="${esc(p.comprobante_nombre)}">${ICO.doc}Comprobante</button>` : ''}</td></tr>`).join('')}
+        ${r.pagados.map(p => `<tr><td class="mono">${fmtF(p.pagado_at)}</td><td>${esc(p.sociedad)}</td><td>${esc(p.proveedor || '—')}<small class="sub-celda">${esc(p.concepto || '')}</small></td><td class="small">${esc(p.pago_ref || '—')}</td><td class="num">${plataTeso(p.moneda_pago || p.moneda_soc, p.importe_pago ?? p.importe)}</td><td style="text-align:right;white-space:nowrap">${p.comprobante_nombre ? `<button class="btn-link small link-comp" data-comp="${p.id}" title="${esc(p.comprobante_nombre)}">${ICO.doc}Comprobante</button>` : '<span class="muted small">Sin comprobante</span>'}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="vacio">Todavía no hay pagos marcados.</div>'}</div>`;
   $$('[data-copiar]', el).forEach(b => b.onclick = () => copiar(b.dataset.copiar));
   $$('[data-pdf]', el).forEach(b => b.onclick = () => abrirPdfFactura(Number(b.dataset.pdf)));
@@ -4788,7 +4788,7 @@ async function guiaTesoreria(el) {
       <p><b>2. En “Pagos a realizar”</b> está todo lo aprobado, por sociedad y fecha de pago, con el IBAN de cada proveedor (botón “copiar”) y la factura si la necesitás. Si hay varias facturas del mismo proveedor, aparecen juntas: un solo importe y un solo IBAN para una sola transferencia, con el detalle de cada factura debajo.</p>
       <p><b>3. Hacé las transferencias</b> desde el banco de cada sociedad. Con “Bajar Excel” tenés la lista completa.</p>
       <p><b>4. Tocá “Subir comprobantes” y arrastrá todos los PDF del banco juntos.</b> La app los lee, encuentra a qué pago corresponde cada uno (por IBAN e importe, o proveedor e importe; si una transferencia paga varias facturas del mismo proveedor, también) y les pone el nombre <i>fecha - proveedor - sociedad</i>. Revisá lo marcado “Revisalo” y tocá “Marcar como pagados”: quedan pagados con la fecha de cada transferencia y a quien armó la propuesta le llega un único correo con el detalle.</p>
-      <p><b>Sin comprobante:</b> también podés tildar los pagos y tocar “Marcar como pagados”, como antes.</p>
+      <p><b>Sin comprobante:</b> también podés tildar los pagos y tocar “Marcar como pagados”, como antes. El comprobante se puede cargar después: tocá “Subir comprobantes” y la app lo encuentra entre los pagos ya realizados de los últimos 45 días. La fecha del pago no cambia.</p>
       <p><b>Si falta un IBAN</b>, pedíselo a quien armó la propuesta: lo carga en la app y la próxima vez ya aparece.</p>
       <p><b>El IBAN se va guardando solo:</b> cada vez que marcás un pago, el IBAN con el que se pagó (el del comprobante, si lo subiste) queda en la ficha del proveedor para la próxima propuesta.</p>
       <p class="muted">Consultas: contabilidad@luccianos.com.ar</p></div>`;
@@ -4810,7 +4810,11 @@ async function bajarComprobante(itemId, cual = 'comprobante') {
 // 2.26.0: comprobantes en cola. Se suben todos juntos y la pantalla queda libre: la lectura y el guardado van por atrás
 // (en el servidor), así que se puede seguir trabajando o cerrar la app. Acá se ve cómo va cada uno y se confirma de una.
 function colaComprobantesUI(el, r) {
-  const items = r.lotes.flatMap(l => l.items.map(i => ({ ...i, lote_id: l.id, sociedad: l.sociedad, mon: i.moneda_pago || l.moneda, importe: i.importe_pago ?? i.importe })));
+  const pend = r.lotes.flatMap(l => l.items.map(i => ({ ...i, lote_id: l.id, sociedad: l.sociedad, mon: i.moneda_pago || l.moneda, importe: i.importe_pago ?? i.importe })));
+  // Los que ya figuran pagados y todavía no tienen comprobante: se les agrega sin cambiar la fecha del pago
+  const pagos = r.pagados.filter(p => !p.comprobante_nombre).map(p => ({ ...p, mon: p.moneda_pago || p.moneda_soc, importe: p.importe_pago ?? p.importe }));
+  const items = [...pend, ...pagos], idsPagos = new Map(pagos.map(p => [p.id, p]));
+  const yaPago = (c) => !!c.items?.length && c.items.every(id => idsPagos.has(id));
   const etiqueta = (i) => `${i.proveedor || '—'} · ${i.sociedad} · ${plataTeso(i.mon, i.importe)}`;
   const caja = $('#cola-comp', el), inp = $('#cp-f', el);
   let cola = [], subiendo = [], guardadosAntes = null;
@@ -4838,7 +4842,7 @@ function colaComprobantesUI(el, r) {
     const conf = { alta: ['b-ok', 'Seguro'], media: ['b-normal', 'Revisalo'], baja: ['b-normal', 'Revisalo'] };
     caja.innerHTML = `<section class="panel" style="margin-bottom:18px"><div class="panel-titulo"><h2>Comprobantes en cola</h2>
         <span class="muted small">${leyendo ? `<span class="cargando"></span> leyendo ${leyendo}… ` : ''}${guardando ? `<span class="cargando"></span> guardando ${guardando}… ` : ''}${nGuard ? `· ${plu(nGuard, 'guardado', 'guardados')}` : ''}</span></div>
-      <div class="panel-pad"><p class="small muted" style="margin:0 0 10px">Se leen y se guardan automáticamente, aunque cierres la app. Revisá el pago de cada uno (los que dicen <b>Seguro</b> ya están bien) y marcalos todos juntos.</p>
+      <div class="panel-pad"><p class="small muted" style="margin:0 0 10px">Se leen y se guardan automáticamente, aunque cierres la app. Revisá el pago de cada uno (los que dicen <b>Seguro</b> ya están bien) y guardalos todos juntos. Si el pago ya figura pagado, solo se le agrega el comprobante.</p>
       <div class="tabla-wrap"><table><thead><tr><th>Comprobante</th><th>Leído</th><th>Pago</th><th>Fecha</th><th></th></tr></thead><tbody>
       ${subiendo.map(n => `<tr><td class="small"><b>${esc(n)}</b></td><td class="small"><span class="cargando"></span> subiendo…</td><td></td><td></td><td></td></tr>`).join('')}
       ${vivos.map(c => {
@@ -4850,23 +4854,23 @@ function colaComprobantesUI(el, r) {
           <td class="small">${c.estado === 'leyendo' ? '<span class="cargando"></span> leyendo…' : c.estado === 'guardando' ? '<span class="cargando"></span> guardando…' : c.leido ? `${esc(c.leido.beneficiario || '—')}<br><span class="muted">${c.leido.importe != null ? esc(plataTeso(c.leido.moneda || '', c.leido.importe)) : ''}</span>` : '—'}</td>
           <td>${quieto ? '' : `<select data-cc-it="${c.id}" style="max-width:320px"><option value="">— Elegí el pago —</option>
             ${c.items?.length > 1 ? `<option value="grupo" selected>${c.items.length} facturas de ${esc(items.find(i => i.id === c.items[0])?.proveedor || '')}</option>` : ''}
-            ${items.map(i => `<option value="${i.id}" ${c.items?.length === 1 && c.items[0] === i.id ? 'selected' : ''}>${esc(etiqueta(i))}</option>`).join('')}</select>
+            ${[['Pendientes', pend], ['Ya pagados, sin comprobante', pagos]].map(([t, l]) => l.length ? `<optgroup label="${t}">${l.map(i => `<option value="${i.id}" ${c.items?.length === 1 && c.items[0] === i.id ? 'selected' : ''}>${esc(etiqueta(i))}${i.pagado_at ? ` · ${fmtF(i.pagado_at)}` : ''}</option>`).join('')}</optgroup>` : '').join('')}</select>
             ${grupo}${k ? ` <span class="badge ${k[0]}" title="${esc(c.motivo || '')}">${k[1]}</span>` : ''}${rep ? '<div class="small txt-neg">Ese pago ya está en otro comprobante</div>' : ''}`}</td>
-          <td>${quieto ? '' : `<input type="date" data-cc-f="${c.id}" value="${esc(c.fecha || hoyTeso())}">`}</td>
+          <td>${quieto ? '' : yaPago(c) ? `<span class="small">Pagado el ${fmtF(idsPagos.get(c.items[0]).pagado_at)}</span>` : `<input type="date" data-cc-f="${c.id}" value="${esc(c.fecha || hoyTeso())}">`}</td>
           <td>${quieto ? '' : `<button class="btn-icono" data-cc-x="${c.id}" title="Sacar de la cola" aria-label="Sacar de la cola">×</button>`}</td></tr>`;
       }).join('')}</tbody></table></div>
       <div class="acciones" style="justify-content:flex-end;margin-top:12px"><span class="muted small">${listos.length ? `${plu(listos.length, 'comprobante', 'comprobantes')} → ${plu(listos.reduce((a, c) => a + c.items.length, 0), 'pago', 'pagos')}` : ''}</span>
-        <button class="btn btn-acento" id="cc-ok" ${listos.length ? '' : 'disabled'}>${ICO.check}Marcar como pagados${listos.length ? ` (${listos.length})` : ''}</button></div></div></section>`;
+        <button class="btn btn-acento" id="cc-ok" ${listos.length ? '' : 'disabled'}>${ICO.check}${listos.length && listos.every(yaPago) ? 'Guardar comprobantes' : 'Marcar como pagados'}${listos.length ? ` (${listos.length})` : ''}</button></div></div></section>`;
     const editar = (id, body) => api('/api/tesoreria/cola/' + id, { method: 'PUT', body }).then(cargar).catch(e => toast(e.message, true));
     $$('[data-cc-it]', caja).forEach(sel => sel.onchange = () => { if (sel.value === 'grupo') return; const c = cola.find(x => String(x.id) === sel.dataset.ccIt); c.items = sel.value ? [Number(sel.value)] : []; c.confianza = null; c.error = null; pintar(); editar(c.id, { items: c.items }); });
     $$('[data-cc-f]', caja).forEach(i => i.onchange = () => { const c = cola.find(x => String(x.id) === i.dataset.ccF); c.fecha = i.value; editar(c.id, { fecha: i.value }); });
     $$('[data-cc-x]', caja).forEach(b => b.onclick = () => { cola = cola.filter(x => String(x.id) !== b.dataset.ccX); pintar(); editar(b.dataset.ccX, { descartar: true }); });
     const ok = $('#cc-ok', caja);
     if (ok) ok.onclick = () => conBoton(ok, async () => {
-      const ids = listos.map(c => c.id);
+      const ids = listos.map(c => c.id), solo = listos.every(yaPago);
       await api('/api/tesoreria/cola/confirmar', { method: 'POST', body: { ids, app_url: location.href } });
       cola.forEach(c => { if (ids.includes(c.id)) c.estado = 'guardando'; });
-      toast(`Guardando ${plu(ids.length, 'comprobante', 'comprobantes')} por atrás. Podés seguir: cuando terminen, los pagos pasan a pagados y le avisamos a quien armó cada propuesta.`);
+      toast(`Guardando ${plu(ids.length, 'comprobante', 'comprobantes')} por atrás. Podés seguir: ${solo ? 'cuando terminen, quedan en cada pago y le avisamos' : 'cuando terminen, los pagos pasan a pagados y le avisamos'} a quien armó cada propuesta.`);
       pintar(); clearTimeout(S.colaCompTimer); S.colaCompTimer = setTimeout(cargar, 3000);
     });
   };
