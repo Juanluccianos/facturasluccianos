@@ -26,14 +26,10 @@
 // ---------------------------------------------------------------------------
 //  Estado y utilidades
 // ---------------------------------------------------------------------------
-const API = (() => {
-  // ?api=http://localhost:8787 permite apuntar a otro Worker (pruebas)
-  try {
-    const q = new URLSearchParams(location.search).get('api');
-    if (q) localStorage.setItem('facturas_api', q);
-    return (localStorage.getItem('facturas_api') || window.FACTURAS_API).replace(/\/$/, '');
-  } catch { return String(window.FACTURAS_API).replace(/\/$/, ''); }
-})();
+// La dirección del servidor es fija: no se puede cambiar desde un link ni queda guardada en el navegador.
+// Se borra la que pudo haber quedado de versiones anteriores.
+try { localStorage.removeItem('facturas_api'); } catch (e) { /* sin storage */ }
+const API = String(window.FACTURAS_API).replace(/\/$/, '');
 
 // Login único: la sesión viene del portal de Herramientas (Worker acceso-api)
 const PORTAL = 'https://herramientas.luccianos.com.ar';
@@ -283,8 +279,10 @@ async function leerPlanilla(file) {
   const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
   return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
 }
+// Un texto que empieza con = + - @ Excel lo toma como fórmula: se le antepone un apóstrofo. Los números quedan igual
+const celdaCsv = (v) => { const s = String(v ?? ''); return `"${(/^([=+@\t\r]|-.)/.test(s) && !/^[+-]?[\d.,]+ ?%?$/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
 function descargarCsv(nombre, filas) {
-  const csv = filas.map(f => f.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const csv = filas.map(f => f.map(celdaCsv).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
   a.download = nombre;
@@ -1100,7 +1098,7 @@ function cargarPdfjs() {
   if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
   if (!_pdfjsCarga) _pdfjsCarga = new Promise((ok, mal) => {
     const sc = document.createElement('script');
-    sc.src = PDFJS + 'pdf.min.js';
+    sc.src = PDFJS + 'pdf.min.js'; sc.integrity = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e'; sc.crossOrigin = 'anonymous';
     sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; ok(window.pdfjsLib); };
     sc.onerror = () => { _pdfjsCarga = null; mal(new Error('no cargó pdf.js')); };
     document.head.appendChild(sc);
@@ -1153,7 +1151,7 @@ async function mostrarPdf() {
   try { pdfjs = await cargarPdfjs(); }
   catch { cont.innerHTML = `<iframe src="${S.pdfUrl}#view=FitH&navpanes=0" title="PDF de la factura"></iframe>`; cont.classList.add('con-iframe'); return; }
   try {
-    const doc = await pdfjs.getDocument({ data: S.pdfBytes.slice() }).promise;
+    const doc = await pdfjs.getDocument({ data: S.pdfBytes.slice(), isEvalSupported: false }).promise;
     if (!cont.isConnected) return;
     cont.innerHTML = '';
     const ancho = Math.max(280, cont.clientWidth - 24) * S.pdfZoom;
@@ -4700,7 +4698,8 @@ function gruposTeso(l) {
   }
   return [...m.values()];
 }
-const celdaIbanTeso = (i) => i.iban ? `<span class="mono">${esc(i.iban)}</span> <button class="btn-link" data-copiar="${esc(i.iban)}">copiar</button>` : '<span class="txt-warn small">sin IBAN: solicitarlo a quien armó la propuesta</span>';
+const celdaIbanTeso = (i) => (i.avisos?.length ? `<div>${i.avisos.map(a => `<span class="badge b-critica">${esc(a)}</span>`).join(' ')}</div>` : '') + celdaIban0(i);
+const celdaIban0 = (i) => i.iban ? `<span class="mono">${esc(i.iban)}</span> <button class="btn-link" data-copiar="${esc(i.iban)}">copiar</button>` : '<span class="txt-warn small">sin IBAN: solicitarlo a quien armó la propuesta</span>';
 const filaTeso = (i, l, ver) => `<tr>${ver ? '' : `<td><input type="checkbox" data-item="${i.id}" data-lote-de="${l.id}" aria-label="Elegir"></td>`}
           <td><b>${esc(i.proveedor || '—')}</b>${i.id_fiscal ? `<small class="sub-celda mono">${esc(i.id_fiscal)}</small>` : ''}</td>
           <td class="small">${esc(i.concepto || '')}${i.fecha_vto ? `<small class="sub-celda">vence ${fmtF(i.fecha_vto)}</small>` : ''}</td>
