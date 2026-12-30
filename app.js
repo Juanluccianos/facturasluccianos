@@ -560,7 +560,7 @@ const RUTAS = [
   { re: /^#\/propuesta\/(\d+)\/editar$/, v: vistaPropuestaEditar, nav: 'propuestas', miga: 'Pagos / <b>Editar propuesta</b>' },
   { re: /^#\/analisis-pagos$/, v: vistaAnalisisPagos, nav: 'analisis-pagos', miga: 'Pagos / <b>Análisis de pagos</b>' },
   { re: /^#\/pagos-ajustes$/, v: vistaAjustesPagos, nav: 'propuestas', miga: 'Pagos / <b>Ajustes</b>' },
-  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: 'Pagos / <b>Pagos a realizar</b>' },   // 2.25.0: admin lo ve (solo lectura)
+  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: 'Pagos / <b>Pagos de Tesorería</b>' },   // 2.25.0: admin lo ve (solo lectura)
   { re: /^#\/pago\/(\d+)$/, v: vistaLote, nav: 'propuestas', miga: 'Pagos / <b>Propuesta</b>' },
   { re: /^#\/analisis$/, v: vistaAnalisis, nav: 'analisis', miga: 'Datos / <b>Análisis de compras</b>' },
   { re: /^#\/guia$/, v: vistaGuia, nav: 'guia', miga: '<b>Guía de uso</b>' },
@@ -588,7 +588,7 @@ function shell(ruta) {
         <div class="grp-t">Pagos</div>
         ${it('pagos', 'calendar', 'Agenda de pagos')}
         ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas', '<span class="cnt" data-cnt="pagos"></span>') : ''}
-        ${puede('admin') ? it('tesoreria', 'check', 'Pagos a realizar') : ''}
+        ${puede('admin') ? it('tesoreria', 'check', 'Pagos de Tesorería') : ''}
         ${puede('admin') ? it('analisis-pagos', 'chart', 'Análisis de pagos') : ''}
         <div class="grp-t">Datos</div>
         ${it('proveedores', 'users', 'Proveedores')}
@@ -2187,7 +2187,7 @@ async function vistaAjustesPagos(el) {
         <div class="cfg-ctrl"><button class="btn btn-chico" id="aj-mail">${ICO.send}Enviar correo de prueba</button></div></div>
       <div class="cfg-row"><div><div class="t">Día fijo de pago · ${esc(esExt() ? (socActual()?.nombre || S.soc) : 'Argentina')}</div><div class="d">Cada sociedad tiene el suyo (cambiá la sociedad arriba para ver las otras). Las propuestas arrancan con la fecha del día y ofrecen este día fijo como opción.</div></div>
         <div class="cfg-ctrl"><div class="seg" id="aj-dia">${DIAS_SEMANA.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(c.dia_pago) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div></div>
-      ${puede('admin') ? `<div class="cfg-row"><div><div class="t">Copia del aviso a Tesorería</div><div class="d">Cuando el Director aprueba pagos de una sociedad de afuera, a Tesorería le llega “Pagos para realizar”. Estas personas reciben una copia y ven los pagos en “Pagos a realizar” (solo para mirar). Mails separados por coma.</div></div>
+      ${puede('admin') ? `<div class="cfg-row"><div><div class="t">Copia del aviso a Tesorería</div><div class="d">Cuando el Director aprueba pagos de una sociedad de afuera, a Tesorería le llega “Pagos para realizar”. Estas personas reciben una copia y ven los pagos en “Pagos de Tesorería” (solo para mirar). Mails separados por coma.</div></div>
         <div class="cfg-ctrl"><input id="aj-cc" value="${esc(c.copia_pagos_aprobados || '')}" placeholder="nombre@luccianos.com.ar" inputmode="email" autocomplete="off" style="width:min(280px,100%)"><button class="btn btn-chico btn-negro" id="aj-cc-ok">Guardar</button></div></div>` : ''}
       ${puede('admin') && esExt() ? `<div class="cfg-row"><div><div class="t">Avisos de la sociedad · ${esc(socActual()?.nombre || S.soc)}</div><div class="d">Casilla que recibe “Pagos realizados” (con los comprobantes) y el resultado de cada propuesta, sin importar quién la haya armado. Correos separados por coma. Si se deja vacío, vuelve a la casilla del país.</div></div>
         <div class="cfg-ctrl"><input id="aj-av" value="${esc(c.avisos || '')}" placeholder="administracion@luccianos.com" inputmode="email" autocomplete="off" style="width:min(280px,100%)"><button class="btn btn-chico btn-negro" id="aj-av-ok">Guardar</button></div></div>` : ''}
@@ -3709,7 +3709,7 @@ const RUTAS_EXT = [
   { re: /^#\/pago\/(\d+)$/, v: vistaLote, nav: 'propuestas', miga: 'Pagos / <b>Propuesta</b>' },
   { re: /^#\/analisis-pagos$/, v: vistaAnalisisPagos, nav: 'analisis-pagos', miga: 'Pagos / <b>Análisis de pagos</b>' },
   { re: /^#\/pagos-ajustes$/, v: vistaAjustesPagos, nav: 'propuestas', miga: 'Pagos / <b>Ajustes</b>' },
-  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: 'Pagos / <b>Pagos a realizar</b>' },   // 2.25.0: admin lo ve (solo lectura)
+  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: 'Pagos / <b>Pagos de Tesorería</b>' },   // 2.25.0: admin lo ve (solo lectura)
   { re: /^#\/analisis$/, v: vistaAnalisis, nav: 'analisis', miga: 'Datos / <b>Análisis de compras</b>' },
   { re: /^#\/guia$/, v: vistaGuia, nav: 'guia', miga: '<b>Guía de uso</b>' },
   { re: /^#\/cuenta$/, v: vistaMiCuenta, nav: '', miga: '<b>Mi cuenta</b>' },
@@ -3733,7 +3733,7 @@ function shellExt(ruta) {
         <div class="grp-t">Pagos</div>
         ${it('pagos', 'calendar', 'Agenda de pagos')}
         ${puede('aprobador') ? it('propuestas', 'coin', 'Propuestas', '<span class="cnt" data-cnt="pagos"></span>') : ''}
-        ${puede('admin') ? it('tesoreria', 'check', 'Pagos a realizar') : ''}
+        ${puede('admin') ? it('tesoreria', 'check', 'Pagos de Tesorería') : ''}
         ${puede('admin') ? it('analisis-pagos', 'chart', 'Análisis de pagos') : ''}
         <div class="grp-t">Datos</div>
         ${it('x/proveedores', 'users', 'Proveedores')}
@@ -4643,7 +4643,7 @@ function iaHtml(g, { extras = [], porSociedad = null } = {}) {
 // ===========================================================================
 const esTesoreria = () => S.user?.rol === 'tesoreria';
 const RUTAS_TESO = [
-  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: '<b>Pagos a realizar</b>' },
+  { re: /^#\/tesoreria$/, v: vistaTesoreria, nav: 'tesoreria', miga: '<b>Pagos</b>' },
   { re: /^#\/guia$/, v: guiaTesoreria, nav: 'guia', miga: '<b>Guía de uso</b>' },
   { re: /^#\/cuenta$/, v: vistaMiCuenta, nav: '', miga: '<b>Mi cuenta</b>' },
 ];
@@ -4654,7 +4654,7 @@ function shellTeso(ruta) {
     <aside class="side">
       <a class="brand" href="#/tesoreria"><img src="logo-negro.png" alt="Lucciano's"><span>Facturas de proveedores</span></a>
       <nav class="nav" aria-label="Secciones">
-        ${it('tesoreria', 'coin', 'Pagos a realizar', '<span class="cnt hot" data-cnt="teso"></span>')}
+        ${it('tesoreria', 'coin', 'Pagos', '<span class="cnt hot" data-cnt="teso"></span>')}
         <div class="grp-t">Ayuda</div>
         ${it('guia', 'book', 'Guía de uso')}
       </nav>
@@ -4710,7 +4710,7 @@ async function vistaTesoreria(el) {
   // 2.27.1: administradores: por la sociedad elegida arriba. Argentina no pasa por Tesorería (se registra en la propuesta)
   const admin = S.user.rol !== 'tesoreria';
   if (admin && !esExt()) {
-    el.innerHTML = `<div class="encabezado"><div><h1>Pagos a realizar</h1></div></div><div class="panel"><div class="vacio"><span class="grande">Esto es para las sociedades de afuera</span>En Argentina los pagos se registran en cada propuesta. Elegí arriba una sociedad de otro país para ver lo que Tesorería tiene que pagar y lo que ya pagó.</div></div>`;
+    el.innerHTML = `<div class="encabezado"><div><h1>Pagos de Tesorería</h1></div></div><div class="panel"><div class="vacio"><span class="grande">Esto es para las sociedades de afuera</span>En Argentina los pagos se registran en cada propuesta. Elegí arriba una sociedad de otro país para ver lo que Tesorería tiene que pagar y lo que ya pagó.</div></div>`;
     return;
   }
   const r = await api('/api/tesoreria' + (admin ? '?soc=' + encodeURIComponent(S.soc) : ''));
@@ -4723,7 +4723,7 @@ async function vistaTesoreria(el) {
   const ver = !!r.solo_ver;
   const totLote = (l) => Object.entries(l.totales || { [l.moneda]: l.total }).map(([m, v]) => plataTeso(m, v)).join(' + ');
   el.innerHTML = `
-    <div class="encabezado"><div><h1>Pagos a realizar</h1><p>${ver ? 'Lo que aprobó el Director y Tesorería tiene que pagar, por sociedad y fecha de pago, y lo que ya se pagó. Es solo para ver: los pagos los marca Tesorería.' : 'Lo que aprobó el Director, por sociedad y fecha de pago. Pagalos por transferencia y marcalos como pagados: a quien armó la propuesta le llega un aviso.'}</p></div>
+    <div class="encabezado"><div><h1>${ver ? 'Pagos de Tesorería' : 'Pagos'}</h1><p>${ver ? 'Lo que aprobó el Director y Tesorería tiene que pagar, por sociedad y fecha de pago, y lo que ya se pagó. Es solo para ver: los pagos los marca Tesorería.' : 'Lo que aprobó el Director, por sociedad y fecha de pago. Pagalos por transferencia y marcalos como pagados: a quien armó la propuesta le llega un aviso. Más abajo están los ya pagados, a los que también se les puede subir el comprobante.'}</p></div>
       <div class="acciones">${nPend ? `<button class="btn" id="b-excel">${ICO.doc}Bajar Excel</button>` : ''}${!ver && (nPend || nSinComp) ? `<button class="btn btn-acento" id="b-comps">${ICO.upload}Subir comprobantes</button>` : ''}</div></div>
     ${ver ? '' : '<input type="file" id="cp-f" accept="application/pdf" multiple hidden><div id="cola-comp"></div>'}
     ${!r.sociedades.length ? `<div class="panel panel-pad"><p class="muted">Todavía no tenés sociedades asignadas para pagar. Solicitá el acceso a contabilidad.</p></div>` : ''}
@@ -4785,7 +4785,7 @@ async function guiaTesoreria(el) {
   el.innerHTML = `<div class="encabezado"><div><h1>Guía de uso</h1><p>Cómo funcionan los pagos de las sociedades de afuera.</p></div></div>
     <div class="panel panel-pad guia-txt" style="max-width:760px">
       <p><b>1. Te llega un mail</b> cuando el Director aprueba una propuesta de pagos (Europa, Uruguay o Estados Unidos). También aparece en “Para hoy” del portal.</p>
-      <p><b>2. En “Pagos a realizar”</b> está todo lo aprobado, por sociedad y fecha de pago, con el IBAN de cada proveedor (botón “copiar”) y la factura si la necesitás. Si hay varias facturas del mismo proveedor, aparecen juntas: un solo importe y un solo IBAN para una sola transferencia, con el detalle de cada factura debajo.</p>
+      <p><b>2. En “Pagos”</b> está todo lo aprobado, por sociedad y fecha de pago, con el IBAN de cada proveedor (botón “copiar”) y la factura si la necesitás. Si hay varias facturas del mismo proveedor, aparecen juntas: un solo importe y un solo IBAN para una sola transferencia, con el detalle de cada factura debajo.</p>
       <p><b>3. Hacé las transferencias</b> desde el banco de cada sociedad. Con “Bajar Excel” tenés la lista completa.</p>
       <p><b>4. Tocá “Subir comprobantes” y arrastrá todos los PDF del banco juntos.</b> La app los lee, encuentra a qué pago corresponde cada uno (por IBAN e importe, o proveedor e importe; si una transferencia paga varias facturas del mismo proveedor, también) y les pone el nombre <i>fecha - proveedor - sociedad</i>. Revisá lo marcado “Revisalo” y tocá “Marcar como pagados”: quedan pagados con la fecha de cada transferencia y a quien armó la propuesta le llega un único correo con el detalle.</p>
       <p><b>Sin comprobante:</b> también podés tildar los pagos y tocar “Marcar como pagados”, como antes. El comprobante se puede cargar después: tocá “Subir comprobantes” y la app lo encuentra entre los pagos ya realizados de los últimos 45 días. La fecha del pago no cambia.</p>
